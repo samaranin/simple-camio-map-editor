@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "name": "Fixture",
+  "image": { "dataUrl": "data:image/png;base64,iVBORw0KGgo=", "width": 100, "height": 80 },
+  "calibration": { "line": [[10, 10], [60, 10]], "centimetres": 25, "pixelsPerCm": 2 },
+  "zones": [
+    { "id": "zone-1", "label": "Перша зона", "color": [217, 76, 76],
+      "polygon": [[0, 0], [40, 0], [40, 30], [0, 30]] }
+  ],
+  "graph": {
+    "origin": "entrance",
+    "nodes": [
+      { "id": "entrance", "xy": [50, 70], "label": "вхід" },
+      { "id": "zone-1-node", "xy": [20, 15], "zone": [217, 76, 76] }
+    ],
+    "edges": [["entrance", "zone-1-node"]]
+  },
+  "audio": {
+    "blipsound": "models/shared/blip.wav",
+    "welcomeMessage": "models/shared/welcome.wav",
+    "goodbyeMessage": "models/shared/goodbye.wav",
+    "heartbeat": "models/shared/heartbeat.wav",
+    "crickets": "models/shared/crickets.wav",
+    "mapDescription": "audio/tts/map-description.wav",
+    "mapDescriptionText": "Опис карти"
+  }
+}

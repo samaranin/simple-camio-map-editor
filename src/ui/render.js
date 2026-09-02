@@ -1,0 +1,89 @@
+;(function (global) {
+  'use strict';
+
+  const geometry = global.CamioEditor.geometry;
+
+  function drawPolygon(ctx, polygon, { stroke, fill }) {
+    if (polygon.length === 0) return;
+
+    ctx.beginPath();
+    ctx.moveTo(polygon[0][0], polygon[0][1]);
+    for (const [x, y] of polygon.slice(1)) ctx.lineTo(x, y);
+    ctx.closePath();
+
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1.5; ctx.stroke(); }
+  }
+
+  function rgba(color, alpha) {
+    return `rgba(${color[0]},${color[1]},${color[2]},${alpha})`;
+  }
+
+  function draw(ctx, state) {
+    const { canvas } = ctx;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    if (!state.image) return;
+
+    const { scale, offsetX, offsetY } = state.view;
+    ctx.setTransform(scale, 0, 0, scale, offsetX, offsetY);
+    ctx.drawImage(state.image, 0, 0);
+
+    for (const zone of state.project.zones) {
+      const selected = zone.id === state.selectedZoneId;
+      drawPolygon(ctx, zone.polygon, {
+        fill: rgba(zone.color, selected ? 0.65 : 0.4),
+        stroke: selected ? '#18181b' : rgba(zone.color, 0.9),
+      });
+
+      const [cx, cy] = geometry.centroid(zone.polygon);
+      if (zone.label) {
+        ctx.fillStyle = '#18181b';
+        ctx.font = `${12 / scale}px system-ui, sans-serif`;
+        ctx.fillText(zone.label, cx, cy);
+      }
+    }
+
+    const graph = state.project.graph;
+    ctx.strokeStyle = '#2563eb';
+    ctx.lineWidth = 2 / scale;
+    for (const [a, b] of graph.edges) {
+      const from = graph.nodes.find((n) => n.id === a);
+      const to = graph.nodes.find((n) => n.id === b);
+      if (!from || !to) continue;
+      ctx.beginPath();
+      ctx.moveTo(from.xy[0], from.xy[1]);
+      ctx.lineTo(to.xy[0], to.xy[1]);
+      ctx.stroke();
+    }
+
+    for (const node of graph.nodes) {
+      const isOrigin = node.id === graph.origin;
+      ctx.beginPath();
+      ctx.arc(node.xy[0], node.xy[1], (isOrigin ? 7 : 4) / scale, 0, Math.PI * 2);
+      ctx.fillStyle = isOrigin ? '#dc2626' : (node.zone ? '#2563eb' : '#71717a');
+      ctx.fill();
+      if (node.id === state.selectedNodeId) {
+        ctx.strokeStyle = '#18181b';
+        ctx.lineWidth = 2 / scale;
+        ctx.stroke();
+      }
+    }
+
+    if (state.draft && state.draft.polygon) {
+      drawPolygon(ctx, state.draft.polygon, { stroke: '#18181b' });
+    }
+    if (state.draft && state.draft.line) {
+      const [[x1, y1], [x2, y2]] = state.draft.line;
+      ctx.strokeStyle = '#16a34a';
+      ctx.lineWidth = 2 / scale;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+    }
+  }
+
+  (global.CamioEditor = global.CamioEditor || {}).render = { draw };
+})(globalThis);

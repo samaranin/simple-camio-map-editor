@@ -1,0 +1,121 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const project = require('../src/project.js');
+
+const FIXTURE = path.join(__dirname, 'fixtures', 'project-v1.json');
+
+function readFixture() {
+  return JSON.parse(fs.readFileSync(FIXTURE, 'utf8'));
+}
+
+test('create returns an empty project at the current schema version', () => {
+  const p = project.create({
+    name: 'Test', imageDataUrl: 'data:image/png;base64,AAAA', width: 640, height: 480,
+  });
+
+  assert.strictEqual(p.schemaVersion, project.SCHEMA_VERSION);
+  assert.strictEqual(p.name, 'Test');
+  assert.strictEqual(p.image.width, 640);
+  assert.strictEqual(p.calibration, null);
+  assert.deepStrictEqual(p.zones, []);
+  assert.strictEqual(p.graph.origin, null);
+});
+
+test('create fills the shared audio defaults', () => {
+  const p = project.create({
+    name: '', imageDataUrl: '', width: 1, height: 1,
+  });
+
+  assert.deepStrictEqual(p.audio, project.DEFAULT_AUDIO);
+});
+
+test('a project round-trips through serialize and deserialize unchanged', () => {
+  const original = readFixture();
+
+  const roundTripped = project.serialize(project.deserialize(original));
+
+  assert.deepStrictEqual(roundTripped, original);
+});
+
+test('deserialize keeps polygons and labels intact', () => {
+  const p = project.deserialize(readFixture());
+
+  assert.strictEqual(p.zones.length, 1);
+  assert.strictEqual(p.zones[0].label, 'Перша зона');
+  assert.deepStrictEqual(p.zones[0].polygon, [[0, 0], [40, 0], [40, 30], [0, 30]]);
+});
+
+test('a file from a newer schema version is refused, not half-loaded', () => {
+  const tooNew = Object.assign(readFixture(), {
+    schemaVersion: project.SCHEMA_VERSION + 1,
+  });
+
+  assert.throws(
+    () => project.deserialize(tooNew),
+    /newer/i,
+    'a newer file must be refused with a message naming the version problem',
+  );
+});
+
+test('a file with no schema version is refused', () => {
+  const noVersion = readFixture();
+  delete noVersion.schemaVersion;
+
+  assert.throws(() => project.deserialize(noVersion), /version/i);
+});
+
+test('deserialize fills a missing audio block with defaults rather than crashing', () => {
+  const noAudio = readFixture();
+  delete noAudio.audio;
+
+  const p = project.deserialize(noAudio);
+
+  assert.deepStrictEqual(p.audio, project.DEFAULT_AUDIO);
+});
+
+test('nextZoneId does not recycle an id after a deletion', () => {
+  const zones = [{ id: 'zone-1' }, { id: 'zone-2' }, { id: 'zone-3' }];
+
+  const remaining = zones.filter((z) => z.id !== 'zone-2');
+
+  assert.strictEqual(project.nextZoneId(remaining), 'zone-4');
+});
+
+test('nextZoneId starts at 1 for an empty project', () => {
+  assert.strictEqual(project.nextZoneId([]), 'zone-1');
+});
+
+test('nextZoneId ignores ids that do not match the pattern', () => {
+  assert.strictEqual(project.nextZoneId([{ id: 'entrance' }]), 'zone-1');
+});
+
+test('DEFAULT_AUDIO matches what every shipped simple_camio model actually uses', () => {
+  // The one kind of test in this repo that can check a claim about the CONSUMER.
+  // The table below was read out of the three real models; models/shared/ - which
+  // an earlier version of these defaults invented - does not exist, and
+  // initialize_system builds AmbientSoundPlayer(model['crickets']) with no error
+  // handling, so a wrong path here crashes the consumer at startup rather than
+  // degrading the map. If simple_camio ever moves these files, this test is the
+  // thing that should fail.
+  const SHIPPED = {
+    blipsound: 'MP3/quick_blip.wav',
+    welcomeMessage: 'MP3/welcome.mp3',
+    goodbyeMessage: 'MP3/goodbye.mp3',
+    heartbeat: 'MP3/white_noise.mp3',
+    crickets: 'MP3/crickets.mp3',
+  };
+
+  for (const [field, path] of Object.entries(SHIPPED)) {
+    assert.strictEqual(project.DEFAULT_AUDIO[field], path, `${field} must match the shipped models`);
+  }
+});
+
+test('DEFAULT_AUDIO carries no map-description path, since export derives it', () => {
+  assert.ok(!('mapDescription' in project.DEFAULT_AUDIO));
+  assert.strictEqual(project.DEFAULT_AUDIO.mapDescriptionText, '');
+});
