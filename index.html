@@ -16,9 +16,23 @@
       /></label>
       <div id="actions">
         <button id="save-project">Зберегти проєкт</button>
-        <button id="export-all" class="primary">Експорт · 4 файли</button>
+        <div class="export-split">
+          <button id="export-all" class="primary" title="Експорт Simple CamIO · 4 файли">Експорт</button>
+          <button id="choose-format" class="primary" aria-label="Вибрати формат експорту" aria-haspopup="dialog" title="Вибрати формат експорту">▾</button>
+        </div>
       </div>
     </header>
+    <dialog id="formats" aria-labelledby="formats-title">
+      <form method="dialog"><button aria-label="Закрити">×</button></form>
+      <h2 id="formats-title">Експорт карти</h2>
+      <p id="format-stats"></p>
+      <button id="export-web" class="primary">Web CamIO · .camio</button>
+      <p>Один файл із шаблоном, маскою, підписами, описами та записами. Зони без записів використовують текст.</p>
+      <p class="export-warning">Масштаб, маршрути й точні вершини не входять до .camio. Для подальших змін збережіть проєкт окремо.</p>
+      <button id="export-native">Simple CamIO · 4 файли</button>
+      <p>Проєкт, модель, маска й шаблон. Модель використовує текст для озвучення. Записи залишаються в проєкті.</p>
+      <div id="format-status" role="status"></div>
+    </dialog>
     <nav id="toolbar" aria-label="Інструменти карти">
       <button data-mode="zones">Зони</button>
       <button data-mode="edit">Контури</button>
@@ -76,6 +90,8 @@
     <script src="src/mask-contours.js"></script>
     <script src="src/ui/import.js"></script>
     <script src="src/ui/export.js"></script>
+    <script src="src/ui/recordings.js"></script>
+    <script src="src/ui/web-export.js"></script>
     <script src="src/ui/render.js"></script>
     <script src="src/ui/session.js"></script>
     <script src="src/ui/viewport.js"></script>

@@ -167,3 +167,113 @@ test('invalid archives preserve the open project', async ({ page }) => {
     await expect(page.locator('#zone-list input')).toHaveCount(4);
   }
 });
+
+async function webDownload(page) {
+  await page.click('#choose-format');
+  await expect(page.locator('.export-warning')).toContainText('маршрути');
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#export-web')]);
+  expect(download.suggestedFilename()).toMatch(/\.camio$/);
+  return readFile(await download.path());
+}
+
+async function changeRecording(page, label, bytes) {
+  const [picker] = await Promise.all([
+    page.waitForEvent('filechooser'), page.getByRole('button', { name: label }).first().click(),
+  ]);
+  await picker.setFiles({ name: 'кліп.wav', mimeType: 'audio/wav', buffer: bytes });
+}
+
+test('Web package round trip preserves shared recordings, titles, holes and edited descriptions', async ({ page }) => {
+  await open(page);
+  await page.setInputFiles('#import-map', upload('input.camio', zip(await files(page))));
+  await page.click('[data-mode=labels]');
+  await page.locator('summary').first().click();
+  await page.locator('textarea').first().fill('Новий вхід');
+  await page.locator('#zone-list input').last().fill('Інша зала');
+  const exported = await webDownload(page);
+  await page.reload();
+  await page.setInputFiles('#import-map', upload('output.camio', exported));
+  await expect(page.locator('#zone-list input').last()).toHaveValue('Інша зала');
+  const p = await page.evaluate(() => CamioEditor.app.state.project);
+  expect(p.zones[0].description).toBe('Новий вхід');
+  expect(p.zones[0].rings).toHaveLength(2);
+  expect(p.zones.map(z => z.color)).toEqual([[18, 52, 86], [237, 84, 129]]);
+  expect(p.audio.recordings).toHaveLength(1);
+  expect(p.audio.recordings[0].url).toBe('data:audio/wav;base64,' + clip().toString('base64'));
+  expect(p.zones.map(z => z.recording)).toEqual([0, 0]);
+});
+
+test('recording changes affect only one zone and persist through undo and a draft', async ({ page }) => {
+  await open(page);
+  await page.setInputFiles('#import-map', upload('input.camio', zip(await files(page))));
+  await page.click('[data-mode=labels]');
+  await page.locator('summary').first().click();
+  const next = clip();
+  next[45] = 100;
+  const url = 'data:audio/wav;base64,' + next.toString('base64');
+  const original = 'data:audio/wav;base64,' + clip().toString('base64');
+  await changeRecording(page, 'Замінити запис', next);
+  await expect(page.locator('audio').first()).toHaveAttribute('src', url);
+  await expect(page.locator('audio').last()).toHaveAttribute('src', original);
+  await page.getByRole('button', { name: 'Прибрати запис' }).first().click();
+  await expect(page.locator('audio')).toHaveCount(1);
+  await page.click('#undo');
+  await expect(page.locator('audio').first()).toHaveAttribute('src', url);
+  await page.click('#redo');
+  await expect(page.locator('audio')).toHaveCount(1);
+  await expect(page.locator('#save-status')).toContainText('збережено');
+  await page.reload();
+  await page.locator('#drafts button').first().click();
+  await page.click('[data-mode=labels]');
+  await expect(page.locator('audio')).toHaveCount(1);
+  await expect(page.locator('audio')).toHaveAttribute('src', original);
+  await page.locator('summary').first().click();
+  await changeRecording(page, 'Додати запис', next);
+  await expect(page.locator('audio').first()).toHaveAttribute('src', url);
+  await expect(page.locator('#save-status')).toContainText('збережено');
+  await page.reload();
+  await page.locator('#drafts button').first().click();
+  await page.click('[data-mode=labels]');
+  await expect(page.locator('audio').first()).toHaveAttribute('src', url);
+});
+
+test('native demo exports Web CamIO with text and audio, rejecting a corrupt replacement', async ({ page }) => {
+  await open(page);
+  await page.click('#demo');
+  await page.locator('summary').first().click();
+  await page.locator('textarea').first().fill('Пояснення');
+  await changeRecording(page, 'Додати запис', clip());
+  await expect(page.locator('audio')).toHaveCount(1);
+  const messages = [];
+  page.on('dialog', async d => { messages.push(d.message()); await d.accept(); });
+  await changeRecording(page, 'Замінити запис', clip().subarray(0, 100));
+  await expect.poll(() => messages.length).toBe(1);
+  const buffer = await webDownload(page);
+  await page.reload();
+  await page.setInputFiles('#open-project', upload('demo.camio', buffer));
+  await expect(page.locator('#zone-list input')).toHaveCount(4);
+  await page.click('[data-mode=labels]');
+  await expect(page.locator('textarea').first()).toHaveValue('Пояснення');
+  await expect(page.locator('audio')).toHaveAttribute('src', 'data:audio/wav;base64,' + clip().toString('base64'));
+});
+
+test('Web export refuses a hidden zone or blank title before download', async ({ page }) => {
+  await open(page);
+  await page.click('#demo');
+  const downloads = [];
+  page.on('download', d => downloads.push(d));
+  await page.locator('#zone-list input').first().fill('');
+  await page.click('#choose-format');
+  await page.click('#export-web');
+  await expect(page.locator('#format-status')).toContainText('без підпису');
+  await page.keyboard.press('Escape');
+  await page.locator('#zone-list input').first().fill('Вхід');
+  await page.evaluate(() => {
+    const zones = CamioEditor.app.state.project.zones;
+    zones[1].polygon = zones[0].polygon;
+  });
+  await page.click('#choose-format');
+  await page.click('#export-web');
+  await expect(page.locator('#format-status')).toContainText('відсутній');
+  expect(downloads).toEqual([]);
+});

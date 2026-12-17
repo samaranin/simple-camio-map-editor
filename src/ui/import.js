@@ -56,7 +56,7 @@
       zip = await CE.zip.open(new Blob([await zip.read(packages[0], 128 * MiB)]));
     }
     const raw = await zip.read('data.json', MiB);
-    const { metadata, hotspots } = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(raw));
+    const { metadata, hotspots, options } = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(raw));
     if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)
         || !Array.isArray(hotspots) || !hotspots.length || hotspots.length > 1000) {
       throw new Error('У data.json потрібні metadata та від 1 до 1000 зон.');
@@ -101,8 +101,10 @@
     if (zip.names.some(n => !used.has(n))) throw new Error('Пакет містить невідомі файли.');
     project.zones = zones;
     project.audio.recordings = recordings;
+    // Carry the original document settings for subsequent export only.
+    project.audio.web = { metadata, options };
     return project;
   }
 
-  CE.webImport = { read };
+  CE.webImport = { read, audioUrl, formats };
 })(globalThis.CamioEditor);

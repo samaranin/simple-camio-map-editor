@@ -35,7 +35,7 @@
     return {
       // Ordinary maps remain readable in older editors. A version 1 editor
       // would silently fill holes and lose the link to imported recordings.
-      schemaVersion: project.audio?.recordings || project.zones.some(z => z.rings) ? 2 : 1,
+      schemaVersion: project.audio?.recordings || project.zones.some(z => z.rings || z.description) ? 2 : 1,
       name: project.name,
       image: project.image,
       calibration: project.calibration,

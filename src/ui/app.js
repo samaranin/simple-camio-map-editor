@@ -127,7 +127,11 @@
       button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
     }
     notify();
-    redraw();
+    // A wrapped mode hint can change the canvas height before ResizeObserver
+    // runs. Use the new transform for the very first click after switching.
+    const canvas = document.getElementById('canvas');
+    if (canvas.height !== canvas.clientHeight || canvas.width !== canvas.clientWidth) fitView(false);
+    else redraw();
   }
 
   function boot() {

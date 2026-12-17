@@ -87,5 +87,46 @@
     return { names: [...entries.keys()].filter(n => !n.endsWith('/')), read };
   }
 
-  CE.zip = { open };
+  // Classic stored ZIP. PNG and compressed audio already have their own
+  // codecs. Keep file bytes intact and write UTF-8 names with CRC-32.
+  function pack(files) {
+    const local = [], central = [];
+    const encoder = new TextEncoder();
+    let offset = 0, length = 0;
+    check(files.size <= 1100);
+    for (const [name, bytes] of files) {
+      const filename = encoder.encode(name);
+      check(filename.length <= 65535 && bytes instanceof Uint8Array);
+      let sum = -1;
+      for (let i = 0; i < bytes.length; i++) sum = table[(sum ^ bytes[i]) & 255] ^ (sum >>> 8);
+      const head = new DataView(new ArrayBuffer(30));
+      head.setUint32(0, 0x04034b50, true);
+      head.setUint16(4, 20, true);
+      head.setUint16(6, 0x800, true);
+      head.setUint16(12, 33, true); // DOS epoch, 1980-01-01
+      head.setUint32(14, ~sum >>> 0, true);
+      head.setUint32(18, bytes.length, true);
+      head.setUint32(22, bytes.length, true);
+      head.setUint16(26, filename.length, true);
+      const entry = new DataView(new ArrayBuffer(46));
+      entry.setUint32(0, 0x02014b50, true);
+      entry.setUint16(4, 20, true);
+      new Uint8Array(entry.buffer, 6).set(new Uint8Array(head.buffer, 4));
+      entry.setUint32(42, offset, true);
+      local.push(head, filename, bytes);
+      central.push(entry, filename);
+      offset += 30 + filename.length + bytes.length;
+      length += 46 + filename.length;
+    }
+    check(offset + length + 22 <= 128 * MiB && length <= 256 * 1024);
+    const end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true);
+    end.setUint16(8, files.size, true);
+    end.setUint16(10, files.size, true);
+    end.setUint32(12, length, true);
+    end.setUint32(16, offset, true);
+    return new Blob([...local, ...central, end], { type: 'application/zip' });
+  }
+
+  CE.zip = { open, pack };
 })(globalThis.CamioEditor);

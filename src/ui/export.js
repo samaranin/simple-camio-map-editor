@@ -174,6 +174,6 @@
   }
 
   (global.CamioEditor = global.CamioEditor || {}).exporter = {
-    downloadProject, downloadAll, rasterBlob, templateFile,
+    downloadProject, downloadAll, rasterBlob, templateFile, download, slug,
   };
 })(globalThis);
