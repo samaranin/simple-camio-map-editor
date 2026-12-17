@@ -109,3 +109,58 @@ test('file import protects existing zones, stays out of exports and resets with 
   await expect(page.locator('#ai-preview')).toBeHidden();
   expect(errors).toEqual([]);
 });
+
+test('v2 contours show on the map, can be replaced by color and never change the project', async ({ page }) => {
+  const errors = await open(page);
+  await loadImage(page);
+  const before = await page.evaluate(() => JSON.stringify(CamioEditor.app.state.project));
+  const reply = await start(page);
+  expect(reply.version).toBe(2);
+  reply.suggestions = [
+    { label: 'Кут', seed: [0.02,0.02], contour: [[0,0],[0.1,0],[0.1,0.1],[0,0.1]] },
+    { label: 'Коридор', seed: [0.5,0.5], line: [[0.2,0.5],[0.8,0.5]], width: 0.05 },
+    { label: 'Хибний', seed: [0.5,0.2], contour: [[0,0],[1,1],[1,0],[0,1]] },
+    { label: 'Лише точка', seed: [0.5,0.2] },
+  ];
+  await page.click('#ai-response');
+  await page.fill('#ai-raw', JSON.stringify(reply));
+  await page.click('#ai-import');
+  const polygon = () => page.evaluate(() => CamioEditor.app.state.draft?.region.polygon ?? null);
+  const corner = [[0,0],[80,0],[80,60],[0,60]];
+  expect(await polygon()).toEqual(corner);
+  await expect(page.locator('#ai-result')).toContainText('від AI');
+  await page.click('#ai-outline');
+  expect(await polygon()).not.toEqual(corner);
+  await page.click('#ai-contour');
+  expect(await polygon()).toEqual(corner);
+
+  await page.selectOption('#ai-list', '1');
+  expect(await polygon()).toEqual([[160,320],[640,320],[640,280],[160,280]]);
+  // The outline of an unselected suggestion stays visible.
+  const purple = await page.evaluate(() => {
+    const { view } = CamioEditor.app.state, canvas = document.getElementById('canvas');
+    const x = Math.round(view.offsetX + 80 * view.scale), y = Math.round(view.offsetY + 45 * view.scale);
+    const { data } = canvas.getContext('2d').getImageData(x - 2, y, 5, 1);
+    return [0,4,8,12,16].some(i => data[i + 2] - data[i + 1] > 60);
+  });
+  expect(purple).toBe(true);
+
+  await page.selectOption('#ai-list', '2');
+  expect(await polygon()).toBeNull();
+  await expect(page.locator('#ai-result')).toContainText('перетинає себе');
+  await page.selectOption('#ai-list', '3');
+  await expect(page.locator('#ai-contour')).toBeHidden();
+  await expect(page.locator('#ai-result')).toHaveText('');
+
+  await page.selectOption('#ai-list', '0');
+  await page.click('#ai-request');
+  expect(await polygon()).toBeNull();
+  await page.click('[data-mode=zones]');
+  await page.click('[data-mode=ai]');
+  await page.click('#ai-response');
+  expect(await polygon()).toEqual(corner);
+  expect(JSON.parse(await download(page, '#ai-save')).suggestions[1].line).toEqual(reply.suggestions[1].line);
+  expect(await page.evaluate(() => JSON.stringify(CamioEditor.app.state.project))).toEqual(before);
+  await expect(page.locator('#undo')).toBeDisabled();
+  expect(errors).toEqual([]);
+});
