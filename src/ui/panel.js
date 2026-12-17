@@ -16,6 +16,8 @@
       <div class="findings" id="findings"></div>
     `;
 
+    if (state.mode === 'edit') CE.contours.controls(state, panel);
+
     if (state.mode === 'calibrate') {
       const current = state.project.calibration;
       const block = document.createElement('div');
@@ -46,7 +48,7 @@
               line: state.draft.line, centimetres, pixelsPerCm: value,
             };
             state.draft = null;
-            render(state);
+            CE.app.notify();
             CE.app.redraw();
           } catch (error) {
             window.alert(error.message);
@@ -84,7 +86,7 @@
         for (const node of CE.graph.seedZoneNodes(state.project.zones)) {
           if (!existing.has(node.id)) graph.nodes.push(node);
         }
-        render(state);
+        CE.app.notify();
         CE.app.redraw();
       });
     }
@@ -106,6 +108,7 @@
         // input on every keystroke. renderFindings() re-renders just the
         // findings subtree, which is the only panel part this edit affects.
         zone.label = input.value;
+        CE.app.record(input);
         renderFindings(state);
         CE.app.redraw();
       });
@@ -114,6 +117,7 @@
         // here would rebuild #zone-list on the same tick as focusing this
         // very input, immediately un-focusing it - a user could never type.
         state.selectedZoneId = zone.id;
+        if (state.mode === 'edit') document.getElementById('duplicate').disabled = false;
         CE.app.redraw();
       });
       row.querySelector('button').addEventListener('click', () => {
