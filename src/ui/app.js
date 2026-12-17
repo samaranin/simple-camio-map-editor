@@ -5,6 +5,7 @@
 
   const state = {
     project: null,
+    opacity: 0.4,
     image: null,
     mode: 'zones',
     draft: null,
@@ -14,10 +15,12 @@
   };
 
   const listeners = [];
+  let session, fitView;
 
   function subscribe(fn) { listeners.push(fn); }
 
   function notify() {
+    session.record();
     for (const fn of listeners) fn(state);
   }
 
@@ -31,26 +34,14 @@
     ];
   }
 
-  function fitView() {
-    const canvas = document.getElementById('canvas');
-    canvas.width = canvas.clientWidth;
-    canvas.height = canvas.clientHeight;
-
-    const { width, height } = state.project.image;
-    const scale = Math.min(canvas.width / width, canvas.height / height) * 0.95;
-    state.view = {
-      scale,
-      offsetX: (canvas.width - width * scale) / 2,
-      offsetY: (canvas.height - height * scale) / 2,
-    };
-  }
-
   function redraw() {
     const canvas = document.getElementById('canvas');
     CE.render.draw(canvas.getContext('2d'), state);
   }
 
   const hints = {
+    edit: 'Виберіть зону. Тягніть точку, щоб змінити контур, або середину зони, щоб перемістити її. Esc — скасувати.',
+    pan: 'Перетягуйте карту. Коліщатко змінює масштаб перегляду. Натисніть відсоток, щоб умістити карту.',
     zones: 'Клацайте по контуру. Enter або перша точка — замкнути, Backspace — прибрати точку, Esc — скасувати. Shift + перетягування — прямокутник.',
     labels: 'Виберіть зону на карті й введіть текст, який почує людина.',
     calibrate: 'Проведіть лінію між двома точками й введіть реальну відстань у сантиметрах.',
@@ -59,12 +50,14 @@
 
   // Commit only the latest request, after both the file and image have decoded.
   let loadId = 0;
-  async function load(file, isProject = false) {
+  async function load(file, isProject = false, saved = null) {
     if (state.project && !window.confirm('Замінити поточну карту? Незбережені зміни буде втрачено.')) return;
     const id = ++loadId;
     try {
       let project;
-      if (!file) {
+      if (saved) {
+        project = CE.project.deserialize(saved.project);
+      } else if (!file) {
         project = CE.demo();
       } else if (isProject) {
         project = CE.project.deserialize(JSON.parse(await file.text()));
@@ -95,12 +88,15 @@
           width: image.naturalWidth, height: image.naturalHeight,
         });
       }
+      session.flush();
+      state.draft = null;
       state.image = image;
       state.project = project;
+      session.reset(saved?.key);
       document.body.classList.remove('start');
       document.getElementById('title').textContent = project.name;
       fitView();
-      setMode(file ? 'zones' : 'labels');
+      setMode(file || saved ? 'zones' : 'labels');
     } catch (error) {
       if (id === loadId) window.alert('Не вдалося відкрити карту. Перевірте файл. ' + error.message);
     }
@@ -108,6 +104,7 @@
 
   function setMode(mode) {
     state.mode = mode;
+    document.getElementById('canvas').classList.toggle('pan', mode === 'pan');
     document.getElementById('hint').textContent = hints[mode];
     document.getElementById('side').scrollTop = 0;
     state.draft = null;
@@ -119,7 +116,7 @@
     // mode switch a clean slate.
     state.selectedNodeId = null;
     state.selectedZoneId = null;
-    for (const button of document.querySelectorAll('#toolbar button')) {
+    for (const button of document.querySelectorAll('#toolbar [data-mode]')) {
       button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
     }
     notify();
@@ -150,17 +147,17 @@
       if (file) load(file, /\.json$/i.test(file.name));
     });
 
-    for (const button of document.querySelectorAll('#toolbar button')) {
+    for (const button of document.querySelectorAll('#toolbar [data-mode]')) {
       button.addEventListener('click', () => setMode(button.dataset.mode));
     }
 
-    new ResizeObserver(() => {
-      if (state.project) { fitView(); redraw(); }
-    }).observe(stage);
+    session = CE.session.attach(state, load);
+    fitView = CE.viewport.attach(state, redraw);
 
     CE.modes.attach({ state, canvasPoint, notify, redraw });
     if (CE.panel) CE.panel.attach({ state, notify, redraw });
   }
 
-  CE.app = { state, boot, subscribe, notify, redraw, setMode, canvasPoint, fitView };
+  CE.app = { state, boot, subscribe, notify, redraw, setMode, canvasPoint,
+    fitView: () => fitView(), record: input => session.record(input) };
 })(globalThis);

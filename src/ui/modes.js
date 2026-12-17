@@ -58,7 +58,19 @@
       }
       canvas.setPointerCapture(event.pointerId);
 
+      if (state.mode === 'edit') {
+        CE.contours.start(state, point);
+        return;
+      }
+
       if (state.mode === 'zones') {
+        const { width, height } = state.project.image;
+        // Pointer coordinates can round just outside a fractional image edge.
+        const tolerance = 1 / state.view.scale;
+        if (point[0] < -tolerance || point[1] < -tolerance ||
+            point[0] > width + tolerance || point[1] > height + tolerance) return;
+        point[0] = Math.max(0, Math.min(width, point[0]));
+        point[1] = Math.max(0, Math.min(height, point[1]));
         if (event.shiftKey) {
           state.draft = { rectStart: point, polygon: [point, point, point, point] };
           return;
@@ -117,6 +129,11 @@
     canvas.addEventListener('pointermove', (event) => {
       if (!event.isPrimary || !state.draft) return;
 
+      if (state.draft.edit) {
+        CE.contours.preview(state, canvasPoint(event));
+        redraw();
+        return;
+      }
       if (state.draft.lineStart) {
         state.draft.line = [state.draft.lineStart, canvasPoint(event)];
         redraw();
@@ -125,14 +142,16 @@
 
       if (state.draft.rectStart) {
         const [x0, y0] = state.draft.rectStart;
-        const [x1, y1] = canvasPoint(event);
+        const [x, y] = canvasPoint(event);
+        const x1 = Math.max(0, Math.min(state.project.image.width, x));
+        const y1 = Math.max(0, Math.min(state.project.image.height, y));
         state.draft.polygon = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
         redraw();
       }
     });
 
     canvas.addEventListener('pointercancel', () => {
-      if (state.draft?.rectStart || state.draft?.lineStart) {
+      if (state.draft?.edit || state.draft?.rectStart || state.draft?.lineStart) {
         state.draft = null;
         redraw();
       }
@@ -140,6 +159,7 @@
 
     canvas.addEventListener('pointerup', (event) => {
       if (!event.isPrimary) return;
+      if (state.draft?.edit) CE.contours.finish(state, canvasPoint(event));
       if (state.draft && state.draft.rectStart) finishPolygon();
 
       if (state.draft && state.draft.lineStart) {

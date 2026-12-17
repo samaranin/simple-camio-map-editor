@@ -12,7 +12,7 @@
     ctx.closePath();
 
     if (fill) { ctx.fillStyle = fill; ctx.fill(); }
-    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1.5; ctx.stroke(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1.5 / ctx.getTransform().a; ctx.stroke(); }
   }
 
   function rgba(color, alpha) {
@@ -30,16 +30,19 @@
     ctx.setTransform(scale, 0, 0, scale, offsetX, offsetY);
     ctx.drawImage(state.image, 0, 0);
 
-    for (const zone of state.project.zones) {
+    for (const original of state.project.zones) {
+      const zone = state.draft?.edit === original
+        ? { ...original, polygon: state.draft.preview } : original;
       const selected = zone.id === state.selectedZoneId;
       drawPolygon(ctx, zone.polygon, {
-        fill: rgba(zone.color, selected ? 0.65 : 0.4),
+        fill: rgba(zone.color, state.opacity),
         stroke: selected ? '#18181b' : rgba(zone.color, 0.9),
       });
 
       if (zone.label) drawLabel(ctx, zone, scale);
     }
 
+    if (state.mode === 'edit') global.CamioEditor.contours.draw(ctx, state);
     if (state.mode === 'graph') drawGraph(ctx, state.project.graph, state.selectedNodeId, scale);
 
     if (state.draft && state.draft.polygon) {

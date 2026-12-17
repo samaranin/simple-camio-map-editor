@@ -21,13 +21,23 @@
     </header>
     <nav id="toolbar" aria-label="Інструменти карти">
       <button data-mode="zones">Зони</button>
+      <button data-mode="edit">Контури</button>
       <button data-mode="labels">Підписи</button>
       <button data-mode="calibrate">Масштаб</button>
       <button data-mode="graph">Маршрути</button>
+      <button data-mode="pan" title="Перетягнути карту (пробіл)">Рука</button>
+      <div id="tools">
+        <button id="undo" title="Скасувати (Ctrl+Z)" aria-label="Скасувати" disabled>↶</button>
+        <button id="redo" title="Повторити (Ctrl+Y)" aria-label="Повторити" disabled>↷</button>
+        <button id="zoom-out" aria-label="Віддалити">−</button>
+        <button id="fit" title="Вмістити карту" aria-label="Вмістити карту">100%</button>
+        <button id="zoom-in" aria-label="Наблизити">+</button>
+      </div>
     </nav>
     <main id="stage">
       <canvas
         id="canvas"
+        tabindex="-1"
         aria-label="Робоче поле карти"
         aria-describedby="hint"
       ></canvas>
@@ -39,10 +49,14 @@
             >Вибрати зображення<input id="file" type="file" accept="image/*"
           /></label>
           <button id="demo">Спробувати на прикладі</button>
+          <div id="drafts"></div>
         </article>
       </div>
     </main>
-    <aside id="side"><div id="panel"></div></aside>
+    <aside id="side">
+      <div id="save-status" role="status"></div>
+      <div id="panel"></div>
+    </aside>
     <footer id="hint" aria-live="polite"></footer>
 
     <script src="src/geometry.js"></script>
@@ -55,6 +69,9 @@
     <script src="src/raster.js"></script>
     <script src="src/ui/export.js"></script>
     <script src="src/ui/render.js"></script>
+    <script src="src/ui/session.js"></script>
+    <script src="src/ui/viewport.js"></script>
+    <script src="src/ui/contours.js"></script>
     <script src="src/ui/modes.js"></script>
     <script src="src/ui/panel.js"></script>
     <script src="src/ui/demo.js"></script>
