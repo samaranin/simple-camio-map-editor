@@ -28,6 +28,34 @@
     return canvas;
   }
 
+  // Both ways in, manual and direct, end here. Throws on a bad reply.
+  function accept(state, text) {
+    const { ai } = state, data = exchange.parse(text, ai.id);
+    if (!data.suggestions.length) throw new Error('AI не запропонував зон.');
+    ai.data = CE.review.start(data, ai.data);
+    ai.raw = text;
+    ai.index = 0;
+    CE.reviewTool.cancel(state);
+    ai.message = 'Пропозицій у чернетці — ' + data.suggestions.length + '.';
+  }
+
+  const explain = (state, error) => error.message + (state.ai.data ? ' Попередню чернетку збережено.' : '');
+
+  // A reply from a provider. Keep a bad one in the field, so a person can fix it.
+  function receive(state, text) {
+    const { ai } = state;
+    ai.step = 'response';
+    try {
+      accept(state, text);
+    } catch (error) {
+      ai.raw = text.length <= exchange.maxBytes ? text : '';
+      ai.message = explain(state, error);
+    }
+    CE.app.notify();
+    CE.app.redraw();
+    if (state.mode === 'ai') (document.getElementById('ai-list') || document.getElementById('ai-raw')).focus({ preventScroll: true });
+  }
+
   function controls(state, panel) {
     const ai = state.ai ||= {
       id: exchange.reference(state.project.image.dataUrl), type: 'plan', language: 'uk',
@@ -51,6 +79,7 @@
         <label>Запит для AI<textarea id="ai-prompt" readonly rows="5"></textarea></label>
         <button id="ai-copy">Копіювати запит</button>
         <p class="ai-note">Перед передачею сторонньому сервісу перевірте, чи немає на карті приватних даних.</p>
+        <details id="ai-direct"></details>
       </div>
       <div id="ai-receive">
         <label>Відповідь AI<textarea id="ai-raw" rows="4" spellcheck="false" placeholder="Вставте JSON із чату"></textarea></label>
@@ -108,6 +137,11 @@
       }
     };
 
+    CE.direct.controls(state, get('direct'), {
+      image: () => grid(state.image).toDataURL('image/png'),
+      prompt: () => prompt.value,
+    });
+
     let revision = 0;
     raw.value = ai.raw;
     raw.oninput = () => {
@@ -118,17 +152,11 @@
     };
     function read(text) {
       try {
-        const data = exchange.parse(text, ai.id);
-        if (!data.suggestions.length) throw new Error('AI не запропонував зон.');
-        ai.data = CE.review.start(data, ai.data);
-        ai.raw = raw.value = text;
-        ai.index = 0;
-        CE.reviewTool.cancel(state);
-        ai.message = 'Пропозицій у чернетці — ' + data.suggestions.length + '.';
+        accept(state, text);
         CE.app.notify();
         CE.app.redraw();
       } catch (error) {
-        status.textContent = error.message + (ai.data ? ' Попередню чернетку збережено.' : '');
+        status.textContent = explain(state, error);
       }
     }
     get('import').onclick = () => { revision++; read(raw.value); };
@@ -151,5 +179,5 @@
     ai.message = '';
   }
 
-  CE.ai = { controls };
+  CE.ai = { controls, receive };
 })(globalThis.CamioEditor);
