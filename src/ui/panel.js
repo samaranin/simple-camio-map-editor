@@ -17,6 +17,12 @@
       <div class="findings" id="findings"></div>
     `;
 
+    if (state.mode === 'ai') {
+      panel.replaceChildren();
+      CE.ai.controls(state, panel);
+      return;
+    }
+
     if (state.mode === 'edit') CE.contours.controls(state, panel);
 
     const recordings = state.project.audio.recordings;

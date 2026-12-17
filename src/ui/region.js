@@ -113,5 +113,5 @@
     if (state.draft) preview(state);
   }
 
-  CE.regionTool = { pick, controls, cancel };
+  CE.regionTool = { pick, controls, cancel, pixels };
 })(globalThis.CamioEditor);
