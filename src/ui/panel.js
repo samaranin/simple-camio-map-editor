@@ -10,6 +10,7 @@
     }
 
     const zones = state.project.zones;
+    const expanded = new Set([...panel.querySelectorAll('details[open]')].map(d => d.dataset.zone));
     panel.innerHTML = `
       <h2>Зони (${zones.length})</h2>
       <div id="zone-list"></div>
@@ -19,7 +20,7 @@
     if (state.mode === 'edit') CE.contours.controls(state, panel);
 
     const recordings = state.project.audio.recordings;
-    if (recordings && !state.project.calibration) {
+    if (state.project.audio.web && !state.project.calibration) {
       const note = document.createElement('p');
       note.className = 'import-note';
       note.textContent = 'Зони відновлено з маски. Перевірте контури, задайте масштаб і позначте «Ви тут» у маршрутах. Проєкт можна зберегти одразу.';
@@ -153,12 +154,14 @@
       });
 
       list.appendChild(row);
-      if (state.mode === 'labels' && recordings) {
+      if (state.mode === 'labels') {
         const details = document.createElement('details');
         const summary = document.createElement('summary');
         const field = document.createElement('textarea');
-        const clip = recordings[zone.recording];
-        summary.textContent = clip ? 'Опис та запис' : 'Детальний опис';
+        const clip = recordings?.[zone.recording];
+        details.dataset.zone = zone.id;
+        details.open = expanded.has(zone.id);
+        summary.textContent = clip ? 'Опис та запис' : 'Опис та аудіо';
         field.value = zone.description || '';
         field.placeholder = 'Детальний опис зони';
         field.setAttribute('aria-label', 'Опис ' + zone.id);
@@ -178,6 +181,7 @@
           link.textContent = 'Завантажити ' + link.download;
           details.append(audio, link);
         }
+        CE.recordings.controls(details, state, zone, clip);
         list.appendChild(details);
       }
     }
@@ -197,6 +201,37 @@
       .addEventListener('click', () => CE.exporter.downloadProject(state));
 
     const exportButton = actions.querySelector('#export-all');
+    const dialog = document.getElementById('formats');
+    const web = document.getElementById('export-web');
+    const status = document.getElementById('format-status');
+    const choose = document.getElementById('choose-format');
+    choose.onclick = () => {
+      status.textContent = '';
+      const zones = state.project.zones;
+      const sounds = zones.filter(z => z.recording !== undefined).length;
+      document.getElementById('format-stats').textContent =
+        'Зон: ' + zones.length + ' · З аудіозаписом: ' + sounds;
+      dialog.showModal();
+    };
+    document.getElementById('export-native').onclick = () => {
+      dialog.close();
+      exportButton.click();
+    };
+    web.onclick = async () => {
+      choose.disabled = web.disabled = true;
+      status.textContent = 'Перевіряємо карту й формуємо архів…';
+      try {
+        const file = await CE.webExport.build(state);
+        if (dialog.open) {
+          CE.exporter.download(file, file.name);
+          dialog.close();
+        }
+      } catch (error) {
+        status.textContent = 'Експорт зупинено. ' + error.message;
+      } finally {
+        choose.disabled = web.disabled = false;
+      }
+    };
     const exportLabel = exportButton.textContent;
     exportButton.addEventListener('click', async () => {
       // rasterBlob can cost tens of millions of point-in-polygon tests on a

@@ -92,7 +92,7 @@
     new ResizeObserver(() => {
       if (state.project && (canvas.width !== canvas.clientWidth || canvas.height !== canvas.clientHeight)) resize();
     }).observe(canvas);
-    return () => resize(true);
+    return (reset = true) => resize(reset);
   }
 
   CE.viewport = { attach };

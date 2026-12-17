@@ -1,10 +1,22 @@
 ;(function (CE) {
   'use strict';
 
-  // The image and imported recordings never change inside one editing session. Share it across history
-  // entries and persist it once, in the same transaction as the first edit.
-  function snapshot({ zones, graph, calibration }) {
-    return JSON.stringify({ zones, graph, calibration });
+  // Clip objects are immutable. Keep references in history, not a new copy
+  // of every base64 string on each edit. Remove unused clips from live saves.
+  function snapshot({ zones, graph, calibration, audio }) {
+    if (audio.recordings) {
+      const indices = new Map();
+      for (const zone of zones) {
+        if (zone.recording === undefined) continue;
+        if (!indices.has(zone.recording)) indices.set(zone.recording, indices.size);
+        zone.recording = indices.get(zone.recording);
+      }
+      const clips = [...indices.keys()].map(i => audio.recordings[i]);
+      if (clips.length !== audio.recordings.length || clips.some((c, i) => c !== audio.recordings[i])) {
+        audio.recordings = clips;
+      }
+    }
+    return { data: JSON.stringify({ zones, graph, calibration }), clips: audio.recordings };
   }
 
   function openDatabase() {
@@ -46,7 +58,10 @@
         const tx = db.transaction(['projects', 'images'], 'readwrite');
         tx.onabort = failed;
         tx.oncomplete = () => {
-          entry.hasImage = true;
+          if (revision === entry.revision) {
+            entry.hasImage = true;
+            entry.clips = recordings;
+          }
           if (entry === current && revision === entry.revision) {
             entry.pending = false;
             report('Чернетку збережено локально');
@@ -55,7 +70,11 @@
         const { image, audio, ...data } = CE.project.serialize(state.project);
         const { recordings, ...settings } = audio;
         data.audio = settings;
-        if (!entry.hasImage) tx.objectStore('images').put({ ...image, recordings }, entry.key);
+        if (!entry.hasImage || entry.clips !== recordings) {
+          // Undo may schedule another save before this transaction commits.
+          entry.hasImage = false;
+          tx.objectStore('images').put({ ...image, recordings }, entry.key);
+        }
         tx.objectStore('projects').put({ data, time: Date.now() }, entry.key);
       } catch {
         failed();
@@ -77,7 +96,7 @@
     }
 
     function reset(key) {
-      current = { key: key || Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'), hasImage: !!key, revision: 0 };
+      current = { key: key || Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'), hasImage: !!key, clips: state.project.audio.recordings, revision: 0 };
       history = [snapshot(state.project)];
       index = 0;
       group = null;
@@ -93,7 +112,7 @@
 
     function record(input = null) {
       const value = snapshot(state.project);
-      if (history[index] === value) return;
+      if (history[index].data === value.data && history[index].clips === value.clips) return;
       // One focused field is one text edit, even with many keystrokes.
       if (!input || input !== group) {
         history.length = index + 1;
@@ -112,7 +131,8 @@
       if (!history[index + delta]) return;
       index += delta;
       group = null;
-      Object.assign(state.project, JSON.parse(history[index]));
+      Object.assign(state.project, JSON.parse(history[index].data));
+      state.project.audio.recordings = history[index].clips;
       state.draft = state.selectedZoneId = state.selectedNodeId = null;
       buttons();
       schedule();
