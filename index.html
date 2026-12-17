@@ -12,7 +12,7 @@
       <span id="title">Редактор карт</span>
       <button id="new">Нова карта</button>
       <label class="btn"
-        >Відкрити проєкт<input id="open-project" type="file" accept=".json"
+        >Відкрити проєкт<input id="open-project" type="file" accept=".json,.camio,.zip"
       /></label>
       <div id="actions">
         <button id="save-project">Зберегти проєкт</button>
@@ -44,15 +44,20 @@
       <div id="drop">
         <article>
           <h1>Створіть інтерактивну карту</h1>
-          <p>Перетягніть сюди зображення PNG або JPEG</p>
+          <p>Перетягніть сюди PNG, JPEG, проєкт JSON або пакет карти</p>
           <label class="btn primary"
             >Вибрати зображення<input id="file" type="file" accept="image/*"
           /></label>
           <button id="demo">Спробувати на прикладі</button>
+          <div class="import">
+            <label class="btn">Імпортувати Web CamIO або SIM<input id="import-map" type="file" accept=".camio,.zip" /></label>
+            <small>.camio або .zip · локально в браузері</small>
+          </div>
           <div id="drafts"></div>
         </article>
       </div>
     </main>
+    <div id="loading" role="status" hidden>Відновлюємо зони карти…</div>
     <aside id="side">
       <div id="save-status" role="status"></div>
       <div id="panel"></div>
@@ -67,6 +72,9 @@
     <script src="src/validate.js"></script>
     <script src="src/export-model.js"></script>
     <script src="src/raster.js"></script>
+    <script src="src/zip.js"></script>
+    <script src="src/mask-contours.js"></script>
+    <script src="src/ui/import.js"></script>
     <script src="src/ui/export.js"></script>
     <script src="src/ui/render.js"></script>
     <script src="src/ui/session.js"></script>

@@ -423,3 +423,33 @@ article {
   #tools button { font-size: 19px; min-width: 42px; }
   #hint { font-size: 12px; }
 }
+
+.import {
+  border-top: 1px solid #dce4ea;
+  padding-top: 14px;
+  margin-top: 14px;
+}
+.import small { display: block; color: #526575; }
+.import-note, #loading {
+  background: #def4ee;
+  color: #064c47;
+  padding: 12px;
+  border-radius: 8px;
+  line-height: 1.4;
+}
+#loading {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+}
+#zone-list details { margin: 0 8px 12px 26px; font-size: 13px; }
+#zone-list summary { cursor: pointer; color: #00665d; }
+#zone-list textarea, #zone-list audio {
+  display: block;
+  width: 100%;
+  font: inherit;
+  margin: 6px 0;
+}
+#zone-list textarea { padding: 8px; min-height: 70px; resize: vertical; }

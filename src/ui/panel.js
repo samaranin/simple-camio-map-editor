@@ -18,6 +18,14 @@
 
     if (state.mode === 'edit') CE.contours.controls(state, panel);
 
+    const recordings = state.project.audio.recordings;
+    if (recordings && !state.project.calibration) {
+      const note = document.createElement('p');
+      note.className = 'import-note';
+      note.textContent = 'Зони відновлено з маски. Перевірте контури, задайте масштаб і позначте «Ви тут» у маршрутах. Проєкт можна зберегти одразу.';
+      panel.prepend(note);
+    }
+
     if (state.mode === 'calibrate') {
       const current = state.project.calibration;
       const block = document.createElement('div');
@@ -145,6 +153,33 @@
       });
 
       list.appendChild(row);
+      if (state.mode === 'labels' && recordings) {
+        const details = document.createElement('details');
+        const summary = document.createElement('summary');
+        const field = document.createElement('textarea');
+        const clip = recordings[zone.recording];
+        summary.textContent = clip ? 'Опис та запис' : 'Детальний опис';
+        field.value = zone.description || '';
+        field.placeholder = 'Детальний опис зони';
+        field.setAttribute('aria-label', 'Опис ' + zone.id);
+        field.oninput = () => {
+          zone.description = field.value;
+          CE.app.record(field);
+        };
+        details.append(summary, field);
+        if (clip) {
+          const audio = document.createElement('audio');
+          audio.controls = true;
+          audio.preload = 'none';
+          audio.src = clip.url;
+          const link = document.createElement('a');
+          link.href = clip.url;
+          link.download = zone.id + '.' + clip.name.split('.').pop().toLowerCase();
+          link.textContent = 'Завантажити ' + link.download;
+          details.append(audio, link);
+        }
+        list.appendChild(details);
+      }
     }
 
     // No rasterCoverage: measured, a 960x720 map with 20 zones costs ~170ms to

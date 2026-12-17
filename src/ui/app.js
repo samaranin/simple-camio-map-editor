@@ -53,12 +53,17 @@
   async function load(file, isProject = false, saved = null) {
     if (state.project && !window.confirm('Замінити поточну карту? Незбережені зміни буде втрачено.')) return;
     const id = ++loadId;
+    const isPackage = file && /\.(camio|zip)$/i.test(file.name);
+    const loading = document.getElementById('loading');
+    loading.hidden = !isPackage;
     try {
       let project;
       if (saved) {
         project = CE.project.deserialize(saved.project);
       } else if (!file) {
         project = CE.demo();
+      } else if (isPackage) {
+        project = await CE.webImport.read(file);
       } else if (isProject) {
         project = CE.project.deserialize(JSON.parse(await file.text()));
       }
@@ -96,9 +101,11 @@
       document.body.classList.remove('start');
       document.getElementById('title').textContent = project.name;
       fitView();
-      setMode(file || saved ? 'zones' : 'labels');
+      setMode(isPackage ? 'edit' : (file || saved ? 'zones' : 'labels'));
     } catch (error) {
       if (id === loadId) window.alert('Не вдалося відкрити карту. Перевірте файл. ' + error.message);
+    } finally {
+      if (id === loadId) loading.hidden = true;
     }
   }
 
@@ -126,11 +133,11 @@
   function boot() {
     const stage = document.getElementById('stage');
 
-    for (const id of ['file', 'open-project']) {
+    for (const id of ['file', 'open-project', 'import-map']) {
       document.getElementById(id).addEventListener('change', (event) => {
         const file = event.target.files[0];
         event.target.value = '';
-        if (file) load(file, id === 'open-project');
+        if (file) load(file, id !== 'file');
       });
     }
     document.getElementById('demo').addEventListener('click', () => load(null));

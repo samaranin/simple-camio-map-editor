@@ -61,6 +61,10 @@
         color: zone.color.slice(),
         textDescription: zone.label,
         audioDescription: audioPathForZone(zone, audioDir),
+        ...(zone.description?.trim() && {
+          detailText: zone.description.trim(),
+          detailAudio: audioDir + '/tts/' + zone.id + '-detail.wav',
+        }),
       })),
 
       navigation: project.graph,

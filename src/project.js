@@ -1,7 +1,7 @@
 ;(function (global) {
   'use strict';
 
-  const SCHEMA_VERSION = 1;
+  const SCHEMA_VERSION = 2;
 
   // Paths to audio shared across every map. The editor never creates these
   // files; it only records where simple_camio should look for them.
@@ -33,7 +33,9 @@
 
   function serialize(project) {
     return {
-      schemaVersion: project.schemaVersion,
+      // Ordinary maps remain readable in older editors. A version 1 editor
+      // would silently fill holes and lose the link to imported recordings.
+      schemaVersion: project.audio?.recordings || project.zones.some(z => z.rings) ? 2 : 1,
       name: project.name,
       image: project.image,
       calibration: project.calibration,
@@ -49,7 +51,7 @@
     }
 
     const version = raw.schemaVersion;
-    if (typeof version !== 'number') {
+    if (!Number.isInteger(version) || version < 1) {
       throw new Error('not a project file: no schemaVersion');
     }
     if (version > SCHEMA_VERSION) {
@@ -58,9 +60,24 @@
       );
     }
 
-    // Only version 1 exists so far. When version 2 arrives, migrate here in
-    // ascending order, one step per version, and add a fixture per version to
-    // test/fixtures/ - migration is where data loss is silent.
+    const recordings = raw.audio?.recordings;
+    if (recordings !== undefined && (!Array.isArray(recordings) ||
+        recordings.some(r => typeof r?.name !== 'string' || !/\.(wav|mp3|ogg|flac)$/i.test(r.name)
+          || typeof r.url !== 'string' || !/^data:audio\/(wav|mpeg|ogg|flac);base64,/.test(r.url)))) {
+      throw new Error('Некоректні аудіозаписи проєкту.');
+    }
+    if (Array.isArray(raw.zones)) {
+      const validRing = path => Array.isArray(path) && path.length >= 3 &&
+        path.every(p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite));
+      for (const z of raw.zones) {
+        if (!validRing(z.polygon) || (z.rings !== undefined &&
+            (!Array.isArray(z.rings) || !z.rings.every(validRing))) ||
+            (z.description !== undefined && typeof z.description !== 'string') ||
+            (z.recording !== undefined && (!Number.isInteger(z.recording) || !recordings?.[z.recording]))) {
+          throw new Error('Перевірте контури та записи зон проєкту.');
+        }
+      }
+    }
     return {
       schemaVersion: SCHEMA_VERSION,
       name: raw.name || '',

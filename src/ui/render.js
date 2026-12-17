@@ -3,15 +3,17 @@
 
   const geometry = global.CamioEditor.geometry;
 
-  function drawPolygon(ctx, polygon, { stroke, fill }) {
+  function drawPolygon(ctx, polygon, { stroke, fill, rings = [] }) {
     if (polygon.length === 0) return;
 
     ctx.beginPath();
-    ctx.moveTo(polygon[0][0], polygon[0][1]);
-    for (const [x, y] of polygon.slice(1)) ctx.lineTo(x, y);
-    ctx.closePath();
+    for (const path of [polygon, ...rings]) {
+      ctx.moveTo(path[0][0], path[0][1]);
+      for (const [x, y] of path.slice(1)) ctx.lineTo(x, y);
+      ctx.closePath();
+    }
 
-    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (fill) { ctx.fillStyle = fill; ctx.fill('evenodd'); }
     if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1.5 / ctx.getTransform().a; ctx.stroke(); }
   }
 
@@ -32,9 +34,10 @@
 
     for (const original of state.project.zones) {
       const zone = state.draft?.edit === original
-        ? { ...original, polygon: state.draft.preview } : original;
+        ? { ...original, polygon: state.draft.paths[0], rings: state.draft.paths.slice(1) } : original;
       const selected = zone.id === state.selectedZoneId;
       drawPolygon(ctx, zone.polygon, {
+        rings: zone.rings,
         fill: rgba(zone.color, state.opacity),
         stroke: selected ? '#18181b' : rgba(zone.color, 0.9),
       });
@@ -60,7 +63,7 @@
   }
 
   function drawLabel(ctx, zone, scale) {
-    const [cx, cy] = geometry.centroid(zone.polygon);
+    const [cx, cy] = geometry.zoneAnchor(zone);
     const { minX, maxX, minY, maxY } = geometry.bounds(zone.polygon);
     const width = Math.max(1, maxX - minX - 8 / scale);
     const height = maxY - minY;
