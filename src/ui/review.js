@@ -83,7 +83,10 @@
       label.disabled = text.disabled = !open;
       get('edit').hidden = get('accept').hidden = !open;
       get('contour').hidden = !item.region || !(item.contour || item.line);
-      get('next').hidden = open || !count('pending');
+      // Keep this button in place: the second click of a double-click lands here.
+      get('next').hidden = open;
+      get('next').disabled = !count('pending');
+      get('next').textContent = count('pending') ? 'Наступна на перевірці' : 'Усе перевірено';
       get('reject').hidden = status === 'accepted';
       get('reject').textContent = open ? 'Відхилити' : 'Повернути на перевірку';
       for (const tool of ['draw', 'seed']) get(tool).setAttribute('aria-pressed', ai.tool === tool);
@@ -158,7 +161,7 @@
         const { reply, skipped } = review.draft(ai.data, state.project.image);
         CE.exporter.download(new Blob([JSON.stringify(reply, null, 2)], { type: 'application/json' }),
           'suggestions-' + ai.id + '.json');
-        if (skipped) get('result').textContent = 'Чернетку збережено. Контури за кольором побудуйте в ній заново — ' + skipped + '.';
+        if (skipped) get('result').textContent = 'Чернетку збережено без складних контурів. Їх треба побудувати заново — ' + skipped + '.';
       } catch (error) {
         get('result').textContent = error.message;
       }

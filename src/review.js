@@ -115,7 +115,8 @@
     if (shape.problem) return { blocked: shape.problem + ' Виправте його або додайте інший.', warning: '' };
     const { zones } = project, at = place(zones, data.own, shape);
     const top = coverage(shape, zones.slice(at));
-    if (top.share > COVERED) return { blocked: 'Це місце вже займає ' + list(top.by) + '.', warning: '' };
+    if (top.share > COVERED) return { blocked: 'Це місце вже займає ' + list(top.by)
+      + '. Якщо нова зона має лежати зверху, обведіть її в «Зонах».', warning: '' };
     for (let i = 0; i < at; i++) {
       const above = zones.slice(i + 1);
       if (coverage(zones[i], [shape]).share && coverage(zones[i], [shape, ...above]).share > COVERED
@@ -146,8 +147,8 @@
     return { zones, data: { ...next, own: [...data.own, zone.id] } };
   }
 
-  // Only corrections that the exchange format can hold. Decisions stay out,
-  // and color contours are traced again because they can have thousands of points.
+  // Only corrections that the exchange format can hold. Decisions stay out, and
+  // so do contours with holes or more than 200 points.
   function draft(data, { width, height }) {
     let skipped = 0;
     const suggestions = data.suggestions.map((item, i) => {

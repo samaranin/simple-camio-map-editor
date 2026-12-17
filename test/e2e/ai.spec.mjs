@@ -333,6 +333,14 @@ test('corrections travel through a saved draft without decisions', async ({ page
     { label: 'Друга', seed: [0.7,0.7], contour: rect(500,400,700,500,800,600) }]);
   await page.fill('#ai-label', 'Виправлена');
   await page.click('#ai-accept');
+  await page.click('#ai-next');
+  const downloads = [];
+  page.on('download', d => downloads.push(d));
+  await page.dblclick('#ai-accept');
+  await expect(page.locator('#ai-next')).toHaveText('Усе перевірено');
+  await page.click('#undo');
+  expect(downloads).toEqual([]);
+  await page.selectOption('#ai-list', '0');
   const file = await download(page, '#ai-save');
   expect(file.toString()).not.toMatch(/accepted|zoneId|own/);
   await page.setInputFiles('#ai-file', { name: 'draft.json', mimeType: 'application/json', buffer: file });

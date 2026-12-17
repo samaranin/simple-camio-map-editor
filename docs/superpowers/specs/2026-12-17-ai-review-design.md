@@ -32,7 +32,8 @@ each one. Only an explicit acceptance creates a zone.
 3. **Accepted zones go below existing zones.** The rasterizer paints later zones on top,
    so a new zone goes to the start of the list. Existing zones keep every pixel. No clipping
    is necessary. Zones accepted from AI in this session stack by size, small ones on top. A
-   table stays reachable inside its room in any order of acceptance.
+   table stays reachable inside its room in any order of acceptance. After a reload, all saved zones count as
+   existing.
 4. **Acceptance is blocked** when existing zones cover more than 90% of the contour. This also
    stops duplicates. It is also blocked when the contour hides a zone accepted earlier from AI.
    A smaller overlap shows a warning.
@@ -41,7 +42,8 @@ each one. Only an explicit acceptance creates a zone.
    new zone gets the same ID. An import is an undo step too. If a person deletes an accepted
    zone, its suggestion returns to review.
 6. **A saved draft** contains corrected labels, descriptions, points and contours. It does not
-   contain decisions or color contours: those can have thousands of points and are traced again.
+   contain decisions. It also leaves out contours with holes or more than 200 points, which format v2
+   cannot hold.
 7. AI does not create or change routes.
 
 ## Format v2
