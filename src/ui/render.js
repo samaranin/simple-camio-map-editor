@@ -48,6 +48,13 @@
     if (state.mode === 'edit') global.CamioEditor.contours.draw(ctx, state);
     if (state.mode === 'graph') drawGraph(ctx, state.project.graph, state.selectedNodeId, scale);
 
+    if (state.draft?.region) {
+      const { polygon, rings } = state.draft.region;
+      drawPolygon(ctx, polygon, { rings, fill: '#00baa756', stroke: '#fff' });
+      ctx.setLineDash([6 / scale, 4 / scale]);
+      drawPolygon(ctx, polygon, { rings, stroke: '#003b39' });
+      ctx.setLineDash([]);
+    }
     if (state.draft && state.draft.polygon) {
       drawPolygon(ctx, state.draft.polygon, { stroke: '#18181b' });
     }

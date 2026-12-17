@@ -545,3 +545,16 @@ article {
   #photo button { padding: 10px 8px; font-size: 13px; }
   #drop article { padding: 20px 12px; }
 }
+
+#region-settings {
+  padding: 12px;
+  border-radius: 10px;
+  background: #eef7f6;
+  margin-bottom: 16px;
+}
+#region-settings h2 { margin-top: 0; }
+#region-settings output { float: right; font-weight: bold; color: #07675f; }
+#region-settings input[type="range"] { width: 100%; height: 24px; accent-color: #07675f; margin: 0; }
+#region-status { font-size: 13px; margin: 4px 0 10px; }
+#region-settings label:last-of-type { display: flex; align-items: center; gap: 4px; font-size: 13px; }
+#region-clean { accent-color: #07675f; width: 16px; height: 16px; }

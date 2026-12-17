@@ -42,6 +42,10 @@
       if (!state.project) return;
       if (event.button !== 0 || !event.isPrimary) return;
       const point = canvasPoint(event);
+      if (state.mode === 'region') {
+        CE.regionTool.pick(state, point);
+        return;
+      }
       if (state.mode === 'labels') {
         // Later zones are painted on top, matching raster export.
         const zones = state.project.zones;
@@ -173,6 +177,10 @@
     window.addEventListener('keydown', (event) => {
       if (!state.project) return;
 
+      if (state.mode === 'region' && state.draft && event.key === 'Escape') {
+        CE.regionTool.cancel(state);
+        return;
+      }
       if (event.target.matches('input, textarea, select') || event.isComposing) return;
       if (event.key === 'Escape') { state.draft = null; notify(); redraw(); }
       if (event.key === 'Enter' && state.mode === 'zones') finishPolygon();

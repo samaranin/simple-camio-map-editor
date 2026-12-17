@@ -27,6 +27,8 @@
       panel.prepend(note);
     }
 
+    if (state.mode === 'region') CE.regionTool.controls(state, panel);
+
     if (state.mode === 'calibrate') {
       const current = state.project.calibration;
       const block = document.createElement('div');
@@ -148,6 +150,7 @@
         if (removed.includes(state.selectedNodeId)) state.selectedNodeId = null;
 
         if (state.selectedZoneId === zone.id) state.selectedZoneId = null;
+        if (state.mode === 'region') state.draft = null;
         state.project.zones = state.project.zones.filter((z) => z.id !== zone.id);
         CE.app.notify();
         CE.app.redraw();

@@ -58,6 +58,10 @@
         if (streak[x] >= 5) throw new Error('Маска містить невідомі кольори.');
       }
     }
+    return outlines(cells, width, edges);
+  }
+
+  function outlines(cells, width, edges) {
     let count = 0;
     const stride = width + 1;
     for (let p = 0; p < cells.length; p++) {
@@ -76,6 +80,10 @@
     return edges.map(set => trace(set, stride, budget));
   }
 
-  if (typeof module === 'object' && module.exports) module.exports = { extract };
-  else global.CamioEditor.maskContours = { extract };
+  function binary(cells, width) {
+    return outlines(cells, width, [new Set()])[0];
+  }
+
+  if (typeof module === 'object' && module.exports) module.exports = { extract, binary };
+  else global.CamioEditor.maskContours = { extract, binary };
 })(globalThis);
