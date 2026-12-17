@@ -563,7 +563,7 @@ article {
 #ai h2 { font-size: 18px; }
 #ai p { line-height: 1.45; font-size: 14px; overflow-wrap: anywhere; }
 #ai label:not(.btn) { display: block; font-weight: 600; margin: 12px 0; }
-#ai select, #ai textarea, #ai label > input:not([type]) {
+#ai select, #ai textarea, #ai label > input:not([type]), #ai [type=password] {
   display: block;
   width: 100%;
   padding: 8px;
@@ -580,6 +580,9 @@ article {
 #ai output { float: right; }
 #ai .ai-note { background: #eef4f7; font-size: 13px; padding: 10px; border-radius: 8px; }
 #ai-status, #ai-result { font-weight: 600; color: #674194; }
+#ai-direct { border-top: 1px solid #dce4ea; margin-top: 14px; padding-top: 12px; }
+#ai-direct summary { cursor: pointer; font-weight: 600; color: #07675f; }
+#ai-progress { font-weight: 600; color: #674194; }
 #ai-preview { margin-top: 14px; border-top: 1px solid #dce4ea; }
 #ai-count { font-size: 13px; }
 #ai-preview button { margin: 0 4px 6px 0; }

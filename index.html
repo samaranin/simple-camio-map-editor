@@ -2,6 +2,9 @@
 <html lang="uk">
   <head>
     <meta charset="utf-8" />
+    <!-- Scripts can send requests only to these two services. -->
+    <meta http-equiv="Content-Security-Policy"
+      content="connect-src https://api.openai.com https://generativelanguage.googleapis.com; form-action 'none'" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Simple CamIO — редактор карт</title>
     <link rel="stylesheet" href="src/ui/editor.css" />
@@ -136,6 +139,8 @@
     <script src="src/ai-exchange.js"></script>
     <script src="src/review.js"></script>
     <script src="src/ui/review.js"></script>
+    <script src="src/ai-providers.js"></script>
+    <script src="src/ui/direct.js"></script>
     <script src="src/ui/ai.js"></script>
     <script src="src/ui/import.js"></script>
     <script src="src/ui/export.js"></script>
