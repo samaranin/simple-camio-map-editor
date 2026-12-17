@@ -3,21 +3,15 @@
 
   const CE = global.CamioEditor;
 
-  function swatch(color) {
-    return `<span style="display:inline-block;width:12px;height:12px;`
-         + `background:rgb(${color.join(',')});border:1px solid #999"></span>`;
-  }
-
   function render(state) {
     const panel = document.getElementById('panel');
     if (!state.project) {
-      panel.innerHTML = '<p>Завантаж зображення карти, або відкрий збережений проєкт вище.</p>';
       return;
     }
 
     const zones = state.project.zones;
     panel.innerHTML = `
-      <h2 style="margin:0 0 8px;font-size:15px">Зони (${zones.length})</h2>
+      <h2>Зони (${zones.length})</h2>
       <div id="zone-list"></div>
       <div class="findings" id="findings"></div>
     `;
@@ -26,10 +20,10 @@
       const current = state.project.calibration;
       const block = document.createElement('div');
       block.innerHTML = `
-        <h2 style="margin:8px 0;font-size:15px">Масштаб</h2>
+        <h2>Масштаб</h2>
         <p>${current
             ? `${current.pixelsPerCm.toFixed(2)} пікс/см`
-            : 'Не задано. Проведи лінію по відомій відстані.'}</p>
+            : 'Поки не задано.'}</p>
         ${state.draft && state.draft.awaitingLength
           ? `<label>Довжина лінії, см:
                <input id="cm" type="number" min="0.1" step="0.1" style="width:80px"></label>
@@ -39,8 +33,13 @@
 
       const button = block.querySelector('#set-cm');
       if (button) {
+        const length = block.querySelector('#cm');
+        length.focus();
+        length.addEventListener('keydown', event => {
+          if (event.key === 'Enter') button.click();
+        });
         button.addEventListener('click', () => {
-          const centimetres = Number(block.querySelector('#cm').value);
+          const centimetres = Number(length.value);
           try {
             const value = CE.calibration.pixelsPerCm(state.draft.line, centimetres);
             state.project.calibration = {
@@ -60,13 +59,25 @@
       const graph = state.project.graph;
       const block = document.createElement('div');
       block.innerHTML = `
-        <h2 style="margin:8px 0;font-size:15px">Граф</h2>
-        <p>${graph.nodes.length} вузлів, ${graph.edges.length} ребер.
-           Початок: ${graph.origin || '—'}</p>
-        <button id="seed">Засіяти вузли зон</button>
-        <p style="color:#71717a">Клік по вузлу — вибрати, клік по другому — ребро.
-           <kbd>o</kbd> — початок, <kbd>Delete</kbd> — видалити.</p>`;
+        <h2>Маршрути</h2>
+        <p id="route-summary"></p>
+        <p id="origin"></p>
+        <button id="seed">Додати точки для всіх зон</button>
+        <p>Натисніть на дві точки, щоб їх з’єднати. Натисніть на вільне місце, щоб додати проміжну точку.</p>
+        <button id="set-origin">Позначити «Ви тут» (O)</button>
+        <button id="remove-node">Видалити точку</button>`;
       panel.insertBefore(block, panel.firstChild);
+      block.querySelector('#route-summary').textContent =
+        'Точок — ' + graph.nodes.length + ', з’єднань — ' + graph.edges.length;
+      const origin = graph.nodes.find(node => node.id === graph.origin);
+      const zone = origin && state.project.zones.find(z => z.id + '-node' === origin.id);
+      block.querySelector('#origin').textContent = 'Початок маршруту — ' +
+        (zone?.label || origin?.id || 'не задано');
+      for (const action of ['set-origin', 'remove-node']) {
+        const button = block.querySelector('#' + action);
+        button.disabled = !state.selectedNodeId;
+        button.addEventListener('click', () => CE.modes.nodeAction(state, action));
+      }
 
       block.querySelector('#seed').addEventListener('click', () => {
         const existing = new Set(graph.nodes.map((n) => n.id));
@@ -81,13 +92,12 @@
     const list = panel.querySelector('#zone-list');
     for (const zone of zones) {
       const row = document.createElement('div');
-      row.style.cssText = 'display:flex;gap:6px;align-items:center;margin:4px 0';
-      row.innerHTML = `${swatch(zone.color)}
-        <input value="${zone.label.replace(/"/g, '&quot;')}"
-               placeholder="Підпис зони" style="flex:1;min-width:0">
-        <button title="Видалити">×</button>`;
-
+      row.innerHTML = '<span></span><input placeholder="Підпис зони"><button title="Видалити">×</button>';
+      row.querySelector('span').style.backgroundColor = 'rgb(' + zone.color.join(',') + ')';
       const input = row.querySelector('input');
+      input.value = zone.label;
+      input.setAttribute('aria-label', 'Підпис ' + zone.id);
+      row.querySelector('button').setAttribute('aria-label', 'Видалити ' + zone.id);
       input.addEventListener('input', () => {
         // Mutates state.project (zone.label), so per the pairing rule this
         // owes the canvas a redraw() - the label is drawn on the canvas too.
@@ -120,6 +130,7 @@
         // two paths cannot drift, and a stale selection is cleared the way a
         // mode switch clears one - it would otherwise wire the next edge to a
         // node that no longer exists.
+        if (!window.confirm('Видалити «' + (zone.label || zone.id) + '» разом із точкою та її з’єднаннями?')) return;
         const removed = CE.graph.removeZoneNodes(state.project.graph, zone.color);
         if (removed.includes(state.selectedNodeId)) state.selectedNodeId = null;
 
@@ -139,14 +150,10 @@
     // export gate in ui/export.js, which runs it once and names the zone in the
     // dialog that refuses the export.
     renderFindings(state);
+  }
 
-    const actions = document.createElement('div');
-    actions.style.cssText = 'margin-top:12px;display:flex;gap:6px;flex-wrap:wrap';
-    actions.innerHTML = `
-      <button id="save-project">Зберегти проєкт</button>
-      <button id="export-all">Експортувати все</button>`;
-    panel.appendChild(actions);
-
+  function wireActions(state) {
+    const actions = document.getElementById('actions');
     actions.querySelector('#save-project')
       .addEventListener('click', () => CE.exporter.downloadProject(state));
 
@@ -175,76 +182,27 @@
   }
 
 
-  /**
-   * Wire the static open-project input. Called once from attach(), not from
-   * render(): a saved project is the only way to resume work, so this control
-   * must be reachable on a fresh page, before any project exists.
-   */
-  function wireOpenProject(state) {
-    const control = document.getElementById('open-project');
-    control.addEventListener('change', (event) => {
-      const file = event.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        let loaded;
-        try {
-          loaded = CE.project.deserialize(JSON.parse(reader.result));
-        } catch (error) {
-          window.alert(`Не вдалося відкрити проєкт: ${error.message}`);
-          return;
-        }
-
-        const image = new Image();
-
-        // The project is adopted only once its image has decoded, and both are
-        // assigned together. Assigning the project first would leave a failed
-        // or malformed data: URI pairing the NEW project's zones with the OLD
-        // map image - permanently, and with nothing said - so every polygon
-        // would sit over the wrong picture.
-        image.onload = () => {
-          state.project = loaded;
-          state.image = image;
-          state.draft = null;
-          state.selectedZoneId = null;
-          state.selectedNodeId = null;
-          document.getElementById('drop').style.display = 'none';
-          CE.app.fitView();
-          render(state);
-          CE.app.redraw();
-        };
-
-        image.onerror = () => {
-          window.alert(`Не вдалося прочитати зображення карти з проєкту: ${file.name}`);
-        };
-
-        image.src = loaded.image.dataUrl;
-      };
-
-      reader.onerror = () => {
-        window.alert(`Не вдалося прочитати файл: ${file.name}`);
-      };
-
-      reader.readAsText(file);
-    });
-  }
-
-
   function renderFindings(state, options) {
     const host = document.getElementById('findings');
     if (!host) return;
 
     const { blocking, warnings } = CE.validate.validate(state.project, options);
-    const rows = blocking.map((f) => `<div class="finding blocking">${f.message}</div>`)
-      .concat(warnings.map((f) => `<div class="finding warning">${f.message}</div>`));
-
-    host.innerHTML = rows.length
-      ? `<h2 style="margin:8px 0;font-size:15px">Перевірка</h2>${rows.join('')}`
-      : '<h2 style="margin:8px 0;font-size:15px">Перевірка</h2><p>Готово до експорту.</p>';
+    host.innerHTML = '<h2>Перевірка</h2>';
+    if (!blocking.length && !warnings.length) {
+      host.append('Готово до експорту.');
+    }
+    for (const [kind, findings] of [['blocking', blocking], ['warning', warnings]]) {
+      for (const finding of findings) {
+        const row = document.createElement('div');
+        row.className = 'finding ' + kind;
+        row.textContent = (kind === 'blocking' ? 'Помилка. ' : 'Порада. ') + finding.message;
+        host.appendChild(row);
+      }
+    }
   }
 
   function attach({ state }) {
-    wireOpenProject(state);
+    wireActions(state);
     CE.app.subscribe(render);
     render(state);
   }

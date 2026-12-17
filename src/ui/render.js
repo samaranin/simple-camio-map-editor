@@ -37,15 +37,51 @@
         stroke: selected ? '#18181b' : rgba(zone.color, 0.9),
       });
 
-      const [cx, cy] = geometry.centroid(zone.polygon);
-      if (zone.label) {
-        ctx.fillStyle = '#18181b';
-        ctx.font = `${12 / scale}px system-ui, sans-serif`;
-        ctx.fillText(zone.label, cx, cy);
-      }
+      if (zone.label) drawLabel(ctx, zone, scale);
     }
 
-    const graph = state.project.graph;
+    if (state.mode === 'graph') drawGraph(ctx, state.project.graph, state.selectedNodeId, scale);
+
+    if (state.draft && state.draft.polygon) {
+      drawPolygon(ctx, state.draft.polygon, { stroke: '#18181b' });
+    }
+    if (state.draft && state.draft.line) {
+      const [[x1, y1], [x2, y2]] = state.draft.line;
+      ctx.strokeStyle = '#16a34a';
+      ctx.lineWidth = 2 / scale;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+    }
+  }
+
+  function drawLabel(ctx, zone, scale) {
+    const [cx, cy] = geometry.centroid(zone.polygon);
+    const { minX, maxX, minY, maxY } = geometry.bounds(zone.polygon);
+    const width = Math.max(1, maxX - minX - 8 / scale);
+    const height = maxY - minY;
+    const step = 19 / scale;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#18181b';
+    ctx.font = '600 ' + (16 / scale) + 'px system-ui, sans-serif';
+    const lines = [''];
+    for (const word of zone.label.trim().split(/\s+/)) {
+      const i = lines.length - 1;
+      const next = (lines[i] + ' ' + word).trim();
+      if (lines[i] && ctx.measureText(next).width > width && (i + 2) * step <= height) {
+        lines.push(word);
+      } else {
+        lines[i] = next;
+      }
+    }
+    lines.forEach((line, i) => {
+      ctx.fillText(line, cx, cy + (i - (lines.length - 1) / 2) * step, width);
+    });
+  }
+
+  function drawGraph(ctx, graph, selectedNodeId, scale) {
     ctx.strokeStyle = '#2563eb';
     ctx.lineWidth = 2 / scale;
     for (const [a, b] of graph.edges) {
@@ -64,24 +100,11 @@
       ctx.arc(node.xy[0], node.xy[1], (isOrigin ? 7 : 4) / scale, 0, Math.PI * 2);
       ctx.fillStyle = isOrigin ? '#dc2626' : (node.zone ? '#2563eb' : '#71717a');
       ctx.fill();
-      if (node.id === state.selectedNodeId) {
+      if (node.id === selectedNodeId) {
         ctx.strokeStyle = '#18181b';
         ctx.lineWidth = 2 / scale;
         ctx.stroke();
       }
-    }
-
-    if (state.draft && state.draft.polygon) {
-      drawPolygon(ctx, state.draft.polygon, { stroke: '#18181b' });
-    }
-    if (state.draft && state.draft.line) {
-      const [[x1, y1], [x2, y2]] = state.draft.line;
-      ctx.strokeStyle = '#16a34a';
-      ctx.lineWidth = 2 / scale;
-      ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
-      ctx.stroke();
     }
   }
 

@@ -50,43 +50,66 @@
     CE.render.draw(canvas.getContext('2d'), state);
   }
 
-  function loadImageFile(file) {
-    const reader = new FileReader();
+  const hints = {
+    zones: 'Клацайте по контуру. Enter або перша точка — замкнути, Backspace — прибрати точку, Esc — скасувати. Shift + перетягування — прямокутник.',
+    labels: 'Виберіть зону на карті й введіть текст, який почує людина.',
+    calibrate: 'Проведіть лінію між двома точками й введіть реальну відстань у сантиметрах.',
+    graph: 'Додайте точки зон і з’єднайте їх попарно. Виберіть точку, щоб позначити «Ви тут».',
+  };
 
-    reader.onload = () => {
-      const dataUrl = reader.result;
+  // Commit only the latest request, after both the file and image have decoded.
+  let loadId = 0;
+  async function load(file, isProject = false) {
+    if (state.project && !window.confirm('Замінити поточну карту? Незбережені зміни буде втрачено.')) return;
+    const id = ++loadId;
+    try {
+      let project;
+      if (!file) {
+        project = CE.demo();
+      } else if (isProject) {
+        project = CE.project.deserialize(JSON.parse(await file.text()));
+      }
       const image = new Image();
-
-      image.onload = () => {
-        state.image = image;
-        state.project = CE.project.create({
-          name: file.name.replace(/\.[^.]+$/, ''),
-          imageDataUrl: dataUrl,
-          width: image.naturalWidth,
-          height: image.naturalHeight,
+      if (project) {
+        if (!Array.isArray(project.zones) || !Array.isArray(project.graph.nodes)
+            || !Array.isArray(project.graph.edges)
+            || project.zones.some(z => !Array.isArray(z.polygon) || !Array.isArray(z.color)
+              || typeof z.label !== 'string')
+            || (project.calibration && !Number.isFinite(project.calibration.pixelsPerCm))) {
+          throw new Error('Некоректні дані проєкту.');
+        }
+        image.src = project.image.dataUrl;
+      } else {
+        image.src = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(reader.error);
+          reader.readAsDataURL(file);
         });
-        document.getElementById('drop').style.display = 'none';
-        fitView();
-        notify();
-        redraw();
-      };
-
-      image.onerror = () => {
-        window.alert(`Не вдалося прочитати зображення: ${file.name}`);
-      };
-
-      image.src = dataUrl;
-    };
-
-    reader.onerror = () => {
-      window.alert(`Не вдалося прочитати файл: ${file.name}`);
-    };
-
-    reader.readAsDataURL(file);
+      }
+      await image.decode();
+      if (id !== loadId) return;
+      if (!project) {
+        project = CE.project.create({
+          name: file.name.replace(/\.[^.]+$/, ''), imageDataUrl: image.src,
+          width: image.naturalWidth, height: image.naturalHeight,
+        });
+      }
+      state.image = image;
+      state.project = project;
+      document.body.classList.remove('start');
+      document.getElementById('title').textContent = project.name;
+      fitView();
+      setMode(file ? 'zones' : 'labels');
+    } catch (error) {
+      if (id === loadId) window.alert('Не вдалося відкрити карту. Перевірте файл. ' + error.message);
+    }
   }
 
   function setMode(mode) {
     state.mode = mode;
+    document.getElementById('hint').textContent = hints[mode];
+    document.getElementById('side').scrollTop = 0;
     state.draft = null;
     // A selection made in one mode must not survive into another: a stale
     // selectedNodeId left over from graph mode would make the very next
@@ -106,24 +129,34 @@
   function boot() {
     const stage = document.getElementById('stage');
 
-    document.getElementById('file').addEventListener('change', (event) => {
-      if (event.target.files[0]) loadImageFile(event.target.files[0]);
+    for (const id of ['file', 'open-project']) {
+      document.getElementById(id).addEventListener('change', (event) => {
+        const file = event.target.files[0];
+        event.target.value = '';
+        if (file) load(file, id === 'open-project');
+      });
+    }
+    document.getElementById('demo').addEventListener('click', () => load(null));
+    document.getElementById('new').addEventListener('click', () => document.getElementById('file').click());
+    stage.addEventListener('dragover', (event) => {
+      event.preventDefault();
+      stage.classList.add('dragging');
     });
-
-    stage.addEventListener('dragover', (event) => event.preventDefault());
+    stage.addEventListener('dragleave', () => stage.classList.remove('dragging'));
     stage.addEventListener('drop', (event) => {
       event.preventDefault();
+      stage.classList.remove('dragging');
       const file = event.dataTransfer.files[0];
-      if (file) loadImageFile(file);
+      if (file) load(file, /\.json$/i.test(file.name));
     });
 
     for (const button of document.querySelectorAll('#toolbar button')) {
       button.addEventListener('click', () => setMode(button.dataset.mode));
     }
 
-    window.addEventListener('resize', () => {
+    new ResizeObserver(() => {
       if (state.project) { fitView(); redraw(); }
-    });
+    }).observe(stage);
 
     CE.modes.attach({ state, canvasPoint, notify, redraw });
     if (CE.panel) CE.panel.attach({ state, notify, redraw });

@@ -4,6 +4,19 @@
   const CE = global.CamioEditor;
   const CLOSE_RADIUS_PX = 8;
 
+  function nodeAction(state, action) {
+    if (!state.selectedNodeId) return;
+    const graph = state.project.graph;
+    if (action === 'set-origin') {
+      graph.origin = state.selectedNodeId;
+    } else if (action === 'remove-node') {
+      CE.graph.removeNode(graph, state.selectedNodeId);
+      state.selectedNodeId = null;
+    }
+    CE.app.notify();
+    CE.app.redraw();
+  }
+
   function attach({ state, canvasPoint, notify, redraw }) {
     const canvas = document.getElementById('canvas');
 
@@ -27,7 +40,23 @@
 
     canvas.addEventListener('pointerdown', (event) => {
       if (!state.project) return;
+      if (event.button !== 0 || !event.isPrimary) return;
       const point = canvasPoint(event);
+      if (state.mode === 'labels') {
+        // Later zones are painted on top, matching raster export.
+        const zones = state.project.zones;
+        for (let i = zones.length - 1; i >= 0; i--) {
+          if (!CE.geometry.pointInPolygon(point, zones[i].polygon)) continue;
+          event.preventDefault();
+          const input = document.querySelectorAll('#zone-list input')[i];
+          input.focus({ preventScroll: true });
+          input.select();
+          input.scrollIntoView({ block: 'nearest' });
+          break;
+        }
+        return;
+      }
+      canvas.setPointerCapture(event.pointerId);
 
       if (state.mode === 'zones') {
         if (event.shiftKey) {
@@ -39,7 +68,7 @@
         if (first) {
           const dx = point[0] - first[0];
           const dy = point[1] - first[1];
-          if (Math.sqrt(dx * dx + dy * dy) < CLOSE_RADIUS_PX) { finishPolygon(); return; }
+          if (Math.hypot(dx, dy) * state.view.scale < CLOSE_RADIUS_PX) { finishPolygon(); return; }
         }
         state.draft = { polygon: polygon.concat([point]) };
         redraw();
@@ -56,7 +85,7 @@
         const hit = graph.nodes.find((node) => {
           const dx = node.xy[0] - point[0];
           const dy = node.xy[1] - point[1];
-          return Math.sqrt(dx * dx + dy * dy) < 10;
+          return Math.hypot(dx, dy) * state.view.scale < 10;
         });
 
         if (hit) {
@@ -86,7 +115,7 @@
     });
 
     canvas.addEventListener('pointermove', (event) => {
-      if (!state.draft) return;
+      if (!event.isPrimary || !state.draft) return;
 
       if (state.draft.lineStart) {
         state.draft.line = [state.draft.lineStart, canvasPoint(event)];
@@ -102,7 +131,15 @@
       }
     });
 
-    canvas.addEventListener('pointerup', () => {
+    canvas.addEventListener('pointercancel', () => {
+      if (state.draft?.rectStart || state.draft?.lineStart) {
+        state.draft = null;
+        redraw();
+      }
+    });
+
+    canvas.addEventListener('pointerup', (event) => {
+      if (!event.isPrimary) return;
       if (state.draft && state.draft.rectStart) finishPolygon();
 
       if (state.draft && state.draft.lineStart) {
@@ -116,7 +153,8 @@
     window.addEventListener('keydown', (event) => {
       if (!state.project) return;
 
-      if (event.key === 'Escape') { state.draft = null; redraw(); }
+      if (event.target.matches('input, textarea, select') || event.isComposing) return;
+      if (event.key === 'Escape') { state.draft = null; notify(); redraw(); }
       if (event.key === 'Enter' && state.mode === 'zones') finishPolygon();
       if (event.key === 'Backspace' && state.draft && state.draft.polygon) {
         event.preventDefault();
@@ -125,26 +163,11 @@
       }
 
       if (state.mode === 'graph' && state.selectedNodeId) {
-        const graph = state.project.graph;
-
-        if (event.key === 'o' || event.key === 'O') {
-          graph.origin = state.selectedNodeId;
-          notify();
-          redraw();
-        }
-
-        if (event.key === 'Delete') {
-          // graph.js owns this cleanup, shared with the zone-delete button in
-          // panel.js: node, every edge touching it, and the origin if it named
-          // it. One function so the two paths cannot drift apart.
-          CE.graph.removeNode(graph, state.selectedNodeId);
-          state.selectedNodeId = null;
-          notify();
-          redraw();
-        }
+        if (event.key.toLowerCase() === 'o') nodeAction(state, 'set-origin');
+        if (event.key === 'Delete') nodeAction(state, 'remove-node');
       }
     });
   }
 
-  (global.CamioEditor = global.CamioEditor || {}).modes = { attach };
+  (global.CamioEditor = global.CamioEditor || {}).modes = { attach, nodeAction };
 })(globalThis);
