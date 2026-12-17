@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { open, loadImage } from './helpers.mjs';
+import { open, loadImage, at, drawPolygon } from './helpers.mjs';
 
 async function start(page) {
   await page.click('[data-mode=ai]');
@@ -54,10 +54,10 @@ test('manual seed refines to a contour without changing the project, even after 
   await page.click('#ai-response');
   await page.fill('#ai-raw',JSON.stringify(draft));
   await page.click('#ai-import');
-  await expect(page.locator('#ai-description')).toHaveText(draft.suggestions[0].description);
-  await expect(page.locator('#ai-description img')).toHaveCount(0);
+  await expect(page.locator('#ai-text')).toHaveValue(draft.suggestions[0].description);
+  await expect(page.locator('#ai img')).toHaveCount(0);
   await page.click('#ai-outline');
-  expect(await page.evaluate(() => CamioEditor.app.state.draft.region.count)).toBe(1200);
+  expect(await page.evaluate(() => CamioEditor.app.state.draft.region.polygon)).toEqual([[40,0],[40,30],[0,30],[0,0]]);
   await page.selectOption('#ai-list','1');
   expect(await page.evaluate(() => CamioEditor.app.state.draft)).toBeNull();
   await page.click('#ai-outline');
@@ -65,12 +65,12 @@ test('manual seed refines to a contour without changing the project, even after 
   await page.fill('#ai-raw','{}');
   await page.click('#ai-import');
   await expect(page.locator('#ai-status')).toContainText('Попередню чернетку');
-  expect(JSON.parse(await download(page,'#ai-save')).suggestions[0]).toEqual(draft.suggestions[0]);
+  expect(JSON.parse(await download(page,'#ai-save')).suggestions[0]).toMatchObject(
+    { ...draft.suggestions[0], contour: [[0.05,0],[0.05,0.05],[0,0.05],[0,0]] });
   expect(await page.evaluate(() => JSON.stringify(CamioEditor.app.state.project))).toEqual(before);
   await page.click('[data-mode=zones]');
   await page.click('[data-mode=ai]');
   await expect(page.locator('#ai-list option')).toHaveCount(2);
-  await expect(page.locator('#undo')).toBeDisabled();
   expect(errors).toEqual([]);
 });
 
@@ -146,11 +146,12 @@ test('v2 contours show on the map, can be replaced by color and never change the
   expect(purple).toBe(true);
 
   await page.selectOption('#ai-list', '2');
-  expect(await polygon()).toBeNull();
   await expect(page.locator('#ai-result')).toContainText('перетинає себе');
+  await expect(page.locator('#ai-accept')).toBeDisabled();
   await page.selectOption('#ai-list', '3');
   await expect(page.locator('#ai-contour')).toBeHidden();
-  await expect(page.locator('#ai-result')).toHaveText('');
+  await expect(page.locator('#ai-result')).toContainText('Додайте контур');
+  expect(await polygon()).toBeNull();
 
   await page.selectOption('#ai-list', '0');
   await page.click('#ai-request');
@@ -161,6 +162,192 @@ test('v2 contours show on the map, can be replaced by color and never change the
   expect(await polygon()).toEqual(corner);
   expect(JSON.parse(await download(page, '#ai-save')).suggestions[1].line).toEqual(reply.suggestions[1].line);
   expect(await page.evaluate(() => JSON.stringify(CamioEditor.app.state.project))).toEqual(before);
-  await expect(page.locator('#undo')).toBeDisabled();
   expect(errors).toEqual([]);
+});
+
+const rect = (a, b, c, d, w = 960, h = 620) => [[a,b],[c,b],[c,d],[a,d]].map(([x,y]) => [x / w, y / h]);
+
+async function importReply(page, suggestions) {
+  const reply = await start(page);
+  await page.click('#ai-response');
+  await page.fill('#ai-raw', JSON.stringify({ ...reply, suggestions }));
+  await page.click('#ai-import');
+  await expect(page.locator('#ai-status')).toContainText('Пропозицій у чернетці — ' + suggestions.length);
+}
+const labels = page => page.evaluate(() => CamioEditor.app.state.project.zones.map(z => z.label));
+const DEMO = ['Рецепція', 'Консультації', 'Каса', 'Паспортні послуги'];
+
+test('only a corrected and accepted suggestion reaches the saved project and both exports', async ({ page }) => {
+  const errors = await open(page);
+  await page.click('#demo');
+  await page.waitForFunction(() => !!CamioEditor.app.state.project);
+  await page.evaluate(() => {
+    const { project } = CamioEditor.app.state;
+    project.audio.recordings = [{ name: 'old.wav', url: 'data:audio/wav;base64,AAAA' }];
+    project.zones[2].recording = 0;
+    CamioEditor.app.notify();
+  });
+  const old = await page.evaluate(() => JSON.stringify([CamioEditor.app.state.project.zones, CamioEditor.app.state.project.graph]));
+  await importReply(page, [
+    { label: 'Коридр', seed: [0.5,0.5], contour: rect(50,275,910,345) },
+    { label: 'REJECTED', seed: [0.5,0.9], contour: rect(440,560,530,600) },
+    { label: 'PENDING', seed: [0.1,0.95], contour: rect(50,560,200,600) },
+  ]);
+  await page.fill('#ai-label', 'Коридор');
+  await page.fill('#ai-text', 'Широкий прохід');
+  await page.dblclick('#ai-accept');
+  expect(await labels(page)).toEqual(['Коридор', ...DEMO]);
+  await page.selectOption('#ai-list', '1');
+  await page.click('#ai-reject');
+  await expect(page.locator('#ai-count')).toHaveText('○ На перевірці — 1 · ✓ Підтверджено — 1 · ✕ Відхилено — 1');
+  await expect(page.locator('#ai-list option').nth(0)).toContainText('підтверджено');
+
+  await page.click('#undo');
+  await page.click('#undo');
+  expect(await labels(page)).toEqual(DEMO);
+  await expect(page.locator('#ai-count')).toHaveText('○ На перевірці — 3 · ✓ Підтверджено — 0 · ✕ Відхилено — 0');
+  await expect(page.locator('#ai-list option').nth(0)).toContainText('Коридор');
+  await page.click('#redo');
+  await page.click('#redo');
+  expect(await labels(page)).toEqual(['Коридор', ...DEMO]);
+  await expect(page.locator('#ai-count')).toHaveText('○ На перевірці — 1 · ✓ Підтверджено — 1 · ✕ Відхилено — 1');
+
+  const saved = await download(page, '#save-project');
+  await page.reload();
+  await page.setInputFiles('#open-project', { name: 'saved.json', mimeType: 'application/json', buffer: saved });
+  await expect(page.locator('#zone-list input')).toHaveCount(5);
+  expect(await page.evaluate(() => {
+    const { zones, graph } = CamioEditor.app.state.project;
+    return JSON.stringify([zones.slice(1), graph]);
+  })).toBe(old);
+  const web = await page.evaluate(async () => {
+    CamioEditor.app.state.project.audio.recordings = undefined;
+    delete CamioEditor.app.state.project.zones[3].recording;
+    const zip = await CamioEditor.zip.open(await CamioEditor.webExport.build(CamioEditor.app.state));
+    return new TextDecoder().decode(await zip.read('data.json', 1024 * 1024));
+  });
+  const files = [];
+  page.on('download', d => files.push(d));
+  await page.click('#export-all');
+  await expect.poll(() => files.length).toBe(4);
+  const native = files.find(d => /\.json$/.test(d.suggestedFilename()) && !d.suggestedFilename().includes('project'));
+  for (const text of [saved.toString(), web, await readFile(await native.path(), 'utf8')]) {
+    expect(text).toContain('Коридор');
+    expect(text).not.toMatch(/REJECTED|PENDING|suggestions|zoneId/);
+  }
+  expect(errors).toEqual([]);
+});
+
+test('nested suggestions stay reachable in any order while existing zones keep their pixels', async ({ page }) => {
+  await open(page);
+  await page.click('#demo');
+  await importReply(page, [
+    { label: 'Увесь поверх', seed: [0.5,0.5], contour: rect(0,0,960,620) },
+    { label: 'Стіл', seed: [0.5,0.5], contour: rect(450,290,510,330) },
+    { label: 'Дубль', seed: [0.2,0.3], contour: rect(60,100,400,260) },
+  ]);
+  await page.click('#ai-accept');
+  await page.click('#ai-next');
+  await expect(page.locator('#ai-label')).toHaveValue('Стіл');
+  // Color selection works inside an accepted AI zone. Here it floods the white
+  // floor, which would silence that zone.
+  await page.click('#ai-outline');
+  await expect(page.locator('#ai-result')).toContainText('закриє «Увесь поверх»');
+  await expect(page.locator('#ai-accept')).toBeDisabled();
+  await page.click('#ai-contour');
+  await page.click('#ai-accept');
+  expect(await labels(page)).toEqual(['Увесь поверх', 'Стіл', ...DEMO]);
+  await page.click('#ai-next');
+  await expect(page.locator('#ai-result')).toContainText('вже займає «Рецепція»');
+  await expect(page.locator('#ai-accept')).toBeDisabled();
+  expect(await page.evaluate(() => {
+    const { project } = CamioEditor.app.state, { data } = CamioEditor.raster.rasterize(project);
+    return [[100,150],[480,310],[480,450]].map(([x,y]) => {
+      const i = 4 * (y * 960 + x);
+      return project.zones.find(z => z.color.join() === [...data.slice(i, i + 3)].join())?.label;
+    });
+  })).toEqual(['Рецепція', 'Стіл', 'Увесь поверх']);
+
+  // A deleted zone frees its suggestion, even when the next zone gets the same ID.
+  await page.click('[data-mode=labels]');
+  page.once('dialog', d => d.accept());
+  await page.click('[aria-label="Видалити zone-6"]');
+  await page.click('[data-mode=zones]');
+  await drawPolygon(page, [[440,560],[530,560],[530,600],[440,600]]);
+  expect(await page.evaluate(() => CamioEditor.app.state.project.zones.at(-1).id)).toBe('zone-6');
+  await page.click('[data-mode=ai]');
+  await expect(page.locator('#ai-list option').nth(1)).toContainText('на перевірці');
+});
+
+test('a contour and a point can be corrected on the map and undone one step at a time', async ({ page }) => {
+  await open(page);
+  await loadImage(page);
+  await importReply(page, [
+    { label: 'Без меж', seed: [0.5,0.5] },
+    { label: 'Квадрат', seed: [0.25,0.25], contour: rect(100,100,300,200,800,600) },
+  ]);
+  const polygon = () => page.evaluate(() => CamioEditor.app.state.draft?.region.polygon ?? null);
+  await expect(page.locator('#ai-accept')).toBeDisabled();
+  await page.click('#ai-draw');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#ai-draw')).toHaveAttribute('aria-pressed', 'false');
+  await page.click('#ai-draw');
+  await drawPolygon(page, [[400,300],[600,300],[600,500]]);
+  expect((await polygon()).map(p => p.map(Math.round))).toEqual([[400,300],[600,300],[600,500]]);
+  await expect(page.locator('#ai-result')).toContainText('вручну');
+  expect(await labels(page)).toEqual([]);
+
+  await page.click('#ai-seed');
+  let p = await at(page, 580, 350);
+  await page.mouse.click(p.x, p.y);
+  const seed = await page.evaluate(() => CamioEditor.app.state.ai.data.suggestions[0].seed);
+  expect(seed[0]).toBeCloseTo(580 / 800, 2);
+  expect(seed[1]).toBeCloseTo(350 / 600, 2);
+
+  p = await at(page, 200, 150);
+  await page.mouse.click(p.x, p.y);
+  await expect(page.locator('#ai-label')).toHaveValue('Квадрат');
+  p = await at(page, 300, 200);
+  await page.mouse.move(p.x, p.y);
+  await page.mouse.down();
+  p = await at(page, 340, 240);
+  await page.mouse.move(p.x, p.y, { steps: 4 });
+  await page.mouse.up();
+  expect((await polygon()).map(q => q.map(Math.round))).toEqual([[100,100],[300,100],[340,240],[100,200]]);
+  await page.focus('#ai-accept');
+  await page.keyboard.press('Enter');
+  expect(await labels(page)).toEqual(['Квадрат']);
+  await expect(page.locator('#ai-next')).toBeFocused();
+
+  await page.click('#undo');
+  expect(await labels(page)).toEqual([]);
+  expect((await polygon()).map(q => q.map(Math.round))[2]).toEqual([340,240]);
+  await page.click('#undo');
+  expect(await polygon()).toEqual([[100,100],[300,100],[300,200],[100,200]]);
+});
+
+test('corrections travel through a saved draft without decisions', async ({ page }) => {
+  await open(page);
+  await loadImage(page);
+  await importReply(page, [{ label: 'Перша', seed: [0.2,0.2], contour: rect(100,100,300,200,800,600) },
+    { label: 'Друга', seed: [0.7,0.7], contour: rect(500,400,700,500,800,600) }]);
+  await page.fill('#ai-label', 'Виправлена');
+  await page.click('#ai-accept');
+  await page.click('#ai-next');
+  const downloads = [];
+  page.on('download', d => downloads.push(d));
+  await page.dblclick('#ai-accept');
+  await expect(page.locator('#ai-next')).toHaveText('Усе перевірено');
+  await page.click('#undo');
+  expect(downloads).toEqual([]);
+  await page.selectOption('#ai-list', '0');
+  const file = await download(page, '#ai-save');
+  expect(file.toString()).not.toMatch(/accepted|zoneId|own/);
+  await page.setInputFiles('#ai-file', { name: 'draft.json', mimeType: 'application/json', buffer: file });
+  await expect(page.locator('#ai-count')).toContainText('На перевірці — 2');
+  await expect(page.locator('#ai-label')).toHaveValue('Виправлена');
+  await expect(page.locator('#ai-result')).toContainText('закриє «Виправлена»');
+  // Undo goes back past the import to the decisions of the previous list.
+  await page.click('#undo');
+  await expect(page.locator('#ai-count')).toContainText('Підтверджено — 1');
 });

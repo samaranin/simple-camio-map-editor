@@ -40,7 +40,7 @@
   }
 
   const hints = {
-    ai: 'Редактор нічого не надсилає. Перевіряйте підписи та межі на фізичній карті.',
+    ai: 'Виберіть пропозицію у списку або на карті. Тягніть точку чи середину контуру, щоб виправити його. Звірте межі з фізичною картою. Редактор нічого не надсилає.',
     region: 'Натисніть усередині області. Перевірте межі й додайте зону. Esc — скасувати.',
     edit: 'Виберіть зону. Тягніть точку, щоб змінити контур, або середину зони, щоб перемістити її. Esc — скасувати.',
     pan: 'Перетягуйте карту. Коліщатко змінює масштаб перегляду. Натисніть відсоток, щоб умістити карту.',
@@ -120,6 +120,7 @@
     document.getElementById('hint').textContent = hints[mode];
     document.getElementById('side').scrollTop = 0;
     state.draft = null;
+    CE.reviewTool.cancel(state);
     // A selection made in one mode must not survive into another: a stale
     // selectedNodeId left over from graph mode would make the very next
     // node click in graph mode wire an edge to a node the user never chose

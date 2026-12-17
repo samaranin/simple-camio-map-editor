@@ -1,7 +1,7 @@
 ;(function (CE) {
   'use strict';
 
-  function pixels(state) {
+  function pixels(state, zones = state.project.zones) {
     const { width, height } = state.project.image;
     if (width * height > 8000000 || width > 8192 || height > 8192) {
       throw new Error('Завелике зображення. Скористайтеся режимом «Створити з фотографії» або обведіть зону вручну.');
@@ -14,8 +14,8 @@
     const image = ctx.getImageData(0, 0, width, height);
     // Protect existing coverage using the same pixel centers as the exporter.
     // This temporary copy lives only for the current preview.
-    if (state.project.zones.length) {
-      const mask = CE.raster.rasterize(state.project).data;
+    if (zones.length) {
+      const mask = CE.raster.rasterize({ ...state.project, zones }).data;
       for (let i = 0; i < mask.length; i += 4) {
         if (mask[i] !== 255 || mask[i + 1] !== 255 || mask[i + 2] !== 255) image.data[i + 3] = 0;
       }

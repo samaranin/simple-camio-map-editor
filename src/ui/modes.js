@@ -23,6 +23,7 @@
     function finishPolygon() {
       const polygon = state.draft && state.draft.polygon;
       if (!polygon || polygon.length < 3) { state.draft = null; redraw(); return; }
+      if (CE.reviewTool.drawing(state)) { CE.reviewTool.drawn(state, polygon); return; }
 
       const usedColors = state.project.zones.map((z) => z.color);
       const zone = {
@@ -67,7 +68,13 @@
         return;
       }
 
-      if (state.mode === 'zones') {
+      const drawing = state.mode === 'zones' || CE.reviewTool.drawing(state);
+      if (state.mode === 'ai' && !drawing) {
+        CE.reviewTool.down(state, point);
+        return;
+      }
+
+      if (drawing) {
         const { width, height } = state.project.image;
         // Pointer coordinates can round just outside a fractional image edge.
         const tolerance = 1 / state.view.scale;
@@ -157,13 +164,14 @@
     canvas.addEventListener('pointercancel', () => {
       if (state.draft?.edit || state.draft?.rectStart || state.draft?.lineStart) {
         state.draft = null;
+        if (state.mode === 'ai') notify();
         redraw();
       }
     });
 
     canvas.addEventListener('pointerup', (event) => {
       if (!event.isPrimary) return;
-      if (state.draft?.edit) CE.contours.finish(state, canvasPoint(event));
+      if (state.draft?.edit) (state.mode === 'ai' ? CE.reviewTool.up : CE.contours.finish)(state, canvasPoint(event));
       if (state.draft && state.draft.rectStart) finishPolygon();
 
       if (state.draft && state.draft.lineStart) {
@@ -182,8 +190,11 @@
         return;
       }
       if (event.target.matches('input, textarea, select') || event.isComposing) return;
-      if (event.key === 'Escape') { state.draft = null; notify(); redraw(); }
-      if (event.key === 'Enter' && state.mode === 'zones') finishPolygon();
+      if (event.key === 'Escape') { state.draft = null; CE.reviewTool.cancel(state); notify(); redraw(); }
+      if (event.key === 'Enter' && (state.mode === 'zones' || (CE.reviewTool.drawing(state) && state.draft))) {
+        event.preventDefault();
+        finishPolygon();
+      }
       if (event.key === 'Backspace' && state.draft && state.draft.polygon) {
         event.preventDefault();
         state.draft.polygon = state.draft.polygon.slice(0, -1);

@@ -55,7 +55,7 @@
       drawPolygon(ctx, polygon, { rings, stroke: '#003b39' });
       ctx.setLineDash([]);
     }
-    if (state.mode === 'ai') global.CamioEditor.ai.marker(ctx, state, scale);
+    if (state.mode === 'ai') global.CamioEditor.reviewTool.draw(ctx, state, scale);
     if (state.draft && state.draft.polygon) {
       drawPolygon(ctx, state.draft.polygon, { stroke: '#18181b' });
     }

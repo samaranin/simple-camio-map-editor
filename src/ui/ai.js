@@ -28,39 +28,6 @@
     return canvas;
   }
 
-  function marker(ctx, state, scale) {
-    const ai = state.ai;
-    const item = ai?.data?.suggestions[ai.index];
-    if (!item || ai.step !== 'response') return;
-    const [x,y] = exchange.pixel(item.seed, state.project.image);
-    ctx.save();
-    // Thin outlines for the rest of the list. The selected contour is the draft.
-    ctx.strokeStyle = '#7234ad';
-    ctx.lineWidth = 1.5 / scale;
-    ai.shapes.forEach((shape, i) => {
-      if (!shape || shape.polygon.length < 2 || (i === ai.index && state.draft?.region)) return;
-      ctx.setLineDash(shape.problem ? [2 / scale, 4 / scale] : []);
-      ctx.beginPath();
-      for (const point of shape.polygon) ctx.lineTo(...point);
-      ctx.closePath();
-      ctx.stroke();
-    });
-    ctx.setLineDash([]);
-    ctx.translate(x + 0.5, y + 0.5);
-    ctx.scale(1 / scale, 1 / scale);
-    ctx.beginPath();
-    ctx.arc(0, 0, 9, 0, 2 * Math.PI);
-    ctx.strokeStyle = 'white';
-    ctx.lineWidth = 6;
-    ctx.stroke();
-    ctx.strokeStyle = '#7234ad';
-    ctx.lineWidth = 3;
-    ctx.stroke();
-    ctx.fillStyle = '#7234ad';
-    ctx.fillRect(-2, -2, 4, 4);
-    ctx.restore();
-  }
-
   function controls(state, panel) {
     const ai = state.ai ||= {
       id: exchange.reference(state.project.image.dataUrl), type: 'plan', language: 'uk',
@@ -89,22 +56,13 @@
         <label>Відповідь AI<textarea id="ai-raw" rows="4" spellcheck="false" placeholder="Вставте JSON із чату"></textarea></label>
         <button id="ai-import" class="primary">Перевірити JSON</button>
         <label class="btn">З файлу<input type="file" id="ai-file" accept=".json,application/json"></label>
-        <div id="ai-preview" hidden>
-          <h2>Чернетка пропозицій</h2>
-          <label>Виберіть пропозицію<select id="ai-list"></select></label>
-          <p id="ai-description"></p>
-          <label>Допуск кольору <output></output><input type="range" min="0" max="150" id="ai-range"></label>
-          <button id="ai-outline" class="primary">Контур за кольором</button>
-          <button id="ai-contour">Контур від AI</button>
-          <p id="ai-result" role="status"></p>
-          <button id="ai-save">Зберегти чернетку JSON</button>
-        </div>
-        <p class="ai-note">Пропозиції не входять до проєкту й експорту. Збережіть JSON окремо до зміни карти або закриття вкладки.</p>
+        <div id="ai-preview"></div>
+        <p class="ai-note">До проєкту й експорту потрапляють лише підтверджені зони. Решту збережіть у чернетку JSON до зміни карти або закриття вкладки.</p>
       </div>
       <p id="ai-status" role="status"></p>`;
     panel.prepend(block);
     const get = id => block.querySelector('#ai-' + id);
-    const status = get('status'), prompt = get('prompt'), raw = get('raw'), list = get('list');
+    const status = get('status'), prompt = get('prompt'), raw = get('raw');
     function step(value) {
       ai.step = value;
       status.textContent = '';
@@ -113,7 +71,8 @@
       get('prepare').hidden = value !== 'request';
       get('receive').hidden = value !== 'response';
       for (const key of ['request', 'response']) get(key).setAttribute('aria-pressed', key === value);
-      select();
+      CE.reviewTool.controls(state, get('preview'));
+      CE.app.redraw();
     }
     get('request').onclick = () => step('request');
     get('response').onclick = () => step('response');
@@ -149,54 +108,6 @@
       }
     };
 
-    function select() {
-      state.draft = null;
-      get('result').textContent = '';
-      ai.index = list.selectedIndex;
-      const item = ai.data?.suggestions[ai.index];
-      get('description').textContent = item?.description || '';
-      const shape = item && ai.shapes[ai.index];
-      get('contour').hidden = !shape;
-      if (shape && ai.step === 'response') {
-        if (!shape.problem) state.draft = { region: { polygon: shape.polygon, rings: [] } };
-        get('result').textContent = shape.problem ? shape.problem + ' Спробуйте контур за кольором.'
-          : 'Пунктир показує контур від AI. Перевірте його на карті.';
-      }
-      CE.app.redraw();
-    }
-    function populate() {
-      list.replaceChildren();
-      const items = ai.data?.suggestions || [];
-      get('preview').hidden = !items.length;
-      items.forEach((item, i) => list.add(new Option((i + 1) + '. ' + item.label, i)));
-      list.selectedIndex = ai.index;
-      select();
-    }
-    list.onchange = get('contour').onclick = select;
-    const range = get('range'), output = block.querySelector('output');
-    range.value = output.value = ai.tolerance;
-    range.oninput = () => {
-      ai.tolerance = Number(range.value);
-      output.value = range.value;
-      select();
-    };
-    get('outline').onclick = () => {
-      state.draft = null;
-      try {
-        const point = exchange.pixel(ai.data.suggestions[ai.index].seed, state.project.image);
-        const region = CE.region.select(CE.regionTool.pixels(state), ...point, ai.tolerance);
-        state.draft = { region };
-        const fraction = region.count / (state.project.image.width * state.project.image.height);
-        get('result').textContent = fraction > 0.75 ? 'Виділено понад 75% карти. Перевірте фон.'
-          : 'Пунктир показує запропоновані межі. Перевірте їх на карті.';
-      } catch (error) {
-        get('result').textContent = error.message;
-      }
-      CE.app.redraw();
-    };
-    get('save').onclick = () => CE.exporter.download(
-      new Blob([JSON.stringify(ai.data, null, 2)], { type: 'application/json' }), 'suggestions-' + ai.id + '.json');
-
     let revision = 0;
     raw.value = ai.raw;
     raw.oninput = () => {
@@ -209,12 +120,13 @@
       try {
         const data = exchange.parse(text, ai.id);
         if (!data.suggestions.length) throw new Error('AI не запропонував зон.');
-        ai.data = data;
-        ai.shapes = data.suggestions.map(item => exchange.shape(item, state.project.image));
+        ai.data = CE.review.start(data, ai.data);
         ai.raw = raw.value = text;
         ai.index = 0;
-        populate();
-        status.textContent = 'Пропозицій у чернетці — ' + data.suggestions.length + '.';
+        CE.reviewTool.cancel(state);
+        ai.message = 'Пропозицій у чернетці — ' + data.suggestions.length + '.';
+        CE.app.notify();
+        CE.app.redraw();
       } catch (error) {
         status.textContent = error.message + (ai.data ? ' Попередню чернетку збережено.' : '');
       }
@@ -233,9 +145,11 @@
         if (current === revision) status.textContent = error.message;
       }
     };
-    populate();
     step(ai.step);
+    // The import rebuilds this panel. Show its result once.
+    status.textContent = ai.message || '';
+    ai.message = '';
   }
 
-  CE.ai = { controls, marker };
+  CE.ai = { controls };
 })(globalThis.CamioEditor);
