@@ -7,7 +7,7 @@
 
   function seedZoneNodes(zones) {
     return zones.map((zone) => {
-      const [cx, cy] = geometry.centroid(zone.polygon);
+      const [cx, cy] = geometry.zoneAnchor(zone);
       return {
         id: `${zone.id}-node`,
         xy: [Math.round(cx), Math.round(cy)],

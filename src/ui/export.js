@@ -143,6 +143,9 @@
       return;
     }
 
+    if (state.project.audio.recordings?.length && !window.confirm(
+      'Вкладені записи залишаться у файлі проєкту. Експорт Simple CamIO використовує текст для синтезу. Продовжити?'
+    )) return;
     const base = slug(state.project.name);
 
     try {

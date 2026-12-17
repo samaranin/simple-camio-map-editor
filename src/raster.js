@@ -8,6 +8,27 @@
   // What the runtime reads as "no zone here".
   const BACKGROUND = [255, 255, 255];
 
+  // Imported masks can contain holes, separate islands and stair-step
+  // boundaries. Pair crossings at pixel centers using the same even-odd
+  // convention as pointInZone, without walking every edge for every pixel.
+  function paintPaths(data, width, height, zone) {
+    const paths = [zone.polygon, ...(zone.rings || [])];
+    const [r, g, b] = zone.color;
+    const bounds = geometry.bounds(paths.flat());
+    for (let y = Math.max(0, Math.floor(bounds.minY)); y < Math.min(height, bounds.maxY); y++) {
+      const cuts = geometry.crossings(paths, y + 0.5);
+      for (let j = 0; j < cuts.length; j += 2) {
+        const start = Math.max(0, Math.ceil(cuts[j] - 0.5));
+        for (let x = start; x < width && x + 0.5 < cuts[j + 1]; x++) {
+          const i = (y * width + x) * 4;
+          data[i] = r;
+          data[i + 1] = g;
+          data[i + 2] = b;
+        }
+      }
+    }
+  }
+
   /**
    * Paint each zone's pixels directly into an RGBA buffer.
    *
@@ -39,6 +60,10 @@
     }
 
     for (const zone of project.zones) {
+      if (zone.rings || zone.polygon.length > 32) {
+        paintPaths(data, width, height, zone);
+        continue;
+      }
       const b = geometry.bounds(zone.polygon);
       const minX = Math.max(0, Math.floor(b.minX));
       const maxX = Math.min(width - 1, Math.ceil(b.maxX));

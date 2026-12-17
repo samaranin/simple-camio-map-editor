@@ -46,7 +46,7 @@
         // Later zones are painted on top, matching raster export.
         const zones = state.project.zones;
         for (let i = zones.length - 1; i >= 0; i--) {
-          if (!CE.geometry.pointInPolygon(point, zones[i].polygon)) continue;
+          if (!CE.geometry.pointInZone(point, zones[i])) continue;
           event.preventDefault();
           const input = document.querySelectorAll('#zone-list input')[i];
           input.focus({ preventScroll: true });

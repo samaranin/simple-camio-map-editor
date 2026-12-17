@@ -58,7 +58,7 @@
     }
 
     for (const zone of project.zones) {
-      if (!geometry.isSimple(zone.polygon)) {
+      if (!geometry.isSimple(zone.polygon) || zone.rings?.some(path => !geometry.isSimple(path))) {
         blocking.push({
           rule: 'self-intersecting-polygon',
           zoneId: zone.id,

@@ -1,7 +1,7 @@
 ;(function (CE) {
   'use strict';
 
-  // The image never changes inside one editing session. Share it across history
+  // The image and imported recordings never change inside one editing session. Share it across history
   // entries and persist it once, in the same transaction as the first edit.
   function snapshot({ zones, graph, calibration }) {
     return JSON.stringify({ zones, graph, calibration });
@@ -52,8 +52,10 @@
             report('Чернетку збережено локально');
           }
         };
-        const { image, ...data } = CE.project.serialize(state.project);
-        if (!entry.hasImage) tx.objectStore('images').put(image, entry.key);
+        const { image, audio, ...data } = CE.project.serialize(state.project);
+        const { recordings, ...settings } = audio;
+        data.audio = settings;
+        if (!entry.hasImage) tx.objectStore('images').put({ ...image, recordings }, entry.key);
         tx.objectStore('projects').put({ data, time: Date.now() }, entry.key);
       } catch {
         failed();
@@ -158,7 +160,10 @@
             const project = tx.objectStore('projects').get(key);
             tx.oncomplete = () => {
               if (!image.result || !project.result) return window.alert('Чернетка недоступна.');
-              load(null, false, { key, project: { ...project.result.data, image: image.result } });
+              const { recordings, ...template } = image.result;
+              const data = project.result.data;
+              if (recordings) data.audio.recordings = recordings;
+              load(null, false, { key, project: { ...data, image: template } });
             };
           };
           const remove = document.createElement('button');

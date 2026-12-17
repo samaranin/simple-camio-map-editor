@@ -120,7 +120,52 @@
     return true;
   }
 
-  const api = { signedArea, area, bounds, centroid, pointInPolygon, isSimple };
+  function pointInZone(point, zone) {
+    let inside = pointInPolygon(point, zone.polygon);
+    for (const ring of zone.rings || []) {
+      if (pointInPolygon(point, ring)) inside = !inside;
+    }
+    return inside;
+  }
+
+  function crossings(paths, y) {
+    const cuts = [];
+    for (const path of paths) {
+      let [x0, y0] = path[path.length - 1];
+      for (const [x1, y1] of path) {
+        if ((y0 > y) !== (y1 > y)) {
+          cuts.push(x0 + ((y - y0) / (y1 - y0)) * (x1 - x0));
+        }
+        x0 = x1;
+        y0 = y1;
+      }
+    }
+    return cuts.sort((a, b) => a - b);
+  }
+
+  // A centroid can land in a courtyard or outside an L-shaped room.
+  // Keep the usual center when possible, otherwise choose an interior span.
+  function zoneAnchor(zone) {
+    const center = centroid(zone.polygon);
+    if (pointInZone(center, zone)) return center;
+    const paths = [zone.polygon, ...(zone.rings || [])];
+    const { minY, maxY } = bounds(zone.polygon);
+    let widest = 0, anchor = center;
+    for (const fraction of [0.5, 0.25, 0.75, 0.125, 0.875]) {
+      const y = minY + (maxY - minY) * fraction;
+      const cuts = crossings(paths, y);
+      for (let j = 0; j < cuts.length; j += 2) {
+        const width = cuts[j + 1] - cuts[j];
+        if (width > widest) {
+          widest = width;
+          anchor = [cuts[j] + width / 2, y];
+        }
+      }
+    }
+    return anchor;
+  }
+
+  const api = { crossings, zoneAnchor, pointInZone, signedArea, area, bounds, centroid, pointInPolygon, isSimple };
 
   if (typeof module === 'object' && module.exports) {
     module.exports = api;
