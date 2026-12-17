@@ -31,14 +31,17 @@ each one. Only an explicit acceptance creates a zone.
    A self-intersecting or tiny contour keeps the suggestion and shows the reason.
 3. **Accepted zones go below existing zones.** The rasterizer paints later zones on top,
    so a new zone goes to the start of the list. Existing zones keep every pixel. No clipping
-   is necessary.
+   is necessary. Zones accepted from AI in this session stack by size, small ones on top. A
+   table stays reachable inside its room in any order of acceptance.
 4. **Acceptance is blocked** when existing zones cover more than 90% of the contour. This also
-   stops duplicates. A smaller overlap shows a warning.
+   stops duplicates. It is also blocked when the contour hides a zone accepted earlier from AI.
+   A smaller overlap shows a warning.
 5. **Decisions and corrections live in the undo history**, not in the project file, autosave
    or exports. A zone ID alone cannot link a suggestion to its zone: after an undo, the next
-   new zone gets the same ID.
+   new zone gets the same ID. An import is an undo step too. If a person deletes an accepted
+   zone, its suggestion returns to review.
 6. **A saved draft** contains corrected labels, descriptions, points and contours. It does not
-   contain decisions.
+   contain decisions or color contours: those can have thousands of points and are traced again.
 7. AI does not create or change routes.
 
 ## Format v2

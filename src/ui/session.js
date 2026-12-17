@@ -3,7 +3,8 @@
 
   // Clip objects are immutable. Keep references in history, not a new copy
   // of every base64 string on each edit. Remove unused clips from live saves.
-  function snapshot({ zones, graph, calibration, audio }) {
+  // Review data is immutable too. It belongs to the history but not to saves.
+  function snapshot({ zones, graph, calibration, audio }, review = null) {
     if (audio.recordings) {
       const indices = new Map();
       for (const zone of zones) {
@@ -16,8 +17,10 @@
         audio.recordings = clips;
       }
     }
-    return { data: JSON.stringify({ zones, graph, calibration }), clips: audio.recordings };
+    return { data: JSON.stringify({ zones, graph, calibration }), clips: audio.recordings, review };
   }
+
+  const differs = (a, b) => a.data !== b.data || a.clips !== b.clips;
 
   function openDatabase() {
     return new Promise((resolve, reject) => {
@@ -111,8 +114,10 @@
     }
 
     function record(input = null) {
-      const value = snapshot(state.project);
-      if (history[index].data === value.data && history[index].clips === value.clips) return;
+      if (state.ai) state.ai.data = CE.review.sync(state.ai.data, state.project.zones);
+      const value = snapshot(state.project, state.ai?.data);
+      const changed = differs(history[index], value);
+      if (!changed && history[index].review === value.review) return;
       // One focused field is one text edit, even with many keystrokes.
       if (!input || input !== group) {
         history.length = index + 1;
@@ -124,18 +129,20 @@
       }
       group = input;
       buttons();
-      schedule();
+      if (changed) schedule();
     }
 
     function step(delta) {
       if (!history[index + delta]) return;
+      const changed = differs(history[index], history[index + delta]);
       index += delta;
       group = null;
       Object.assign(state.project, JSON.parse(history[index].data));
       state.project.audio.recordings = history[index].clips;
+      if (state.ai) state.ai.data = history[index].review;
       state.draft = state.selectedZoneId = state.selectedNodeId = null;
       buttons();
-      schedule();
+      if (changed) schedule();
       CE.app.notify();
       CE.app.redraw();
     }

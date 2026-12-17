@@ -6,12 +6,12 @@
 
   const pathsOf = zone => [zone.polygon, ...(zone.rings || [])];
 
-  function start(state, point) {
-    const zone = selected(state);
+  // The vertex under the pointer, or -1. Paths are a copy for the preview.
+  function grab(zone, point, scale) {
     let vertex = -1, nearest = 10, ring = 0;
-    if (zone) pathsOf(zone).forEach((path, index) => {
+    pathsOf(zone).forEach((path, index) => {
       path.forEach(([x, y], i) => {
-        const distance = Math.hypot(x - point[0], y - point[1]) * state.view.scale;
+        const distance = Math.hypot(x - point[0], y - point[1]) * scale;
         if (distance <= nearest) {
           vertex = i;
           nearest = distance;
@@ -19,6 +19,12 @@
         }
       });
     });
+    return { vertex, ring, paths: pathsOf(zone) };
+  }
+
+  function start(state, point) {
+    const zone = selected(state);
+    const { vertex, ring } = zone ? grab(zone, point, state.view.scale) : { vertex: -1, ring: 0 };
     const hit = vertex >= 0 ? zone : [...state.project.zones].reverse()
       .find(z => CE.geometry.pointInZone(point, z));
     state.selectedZoneId = hit?.id || null;
@@ -45,6 +51,7 @@
       draft.paths[ring] = pathsOf(edit)[ring].slice();
       draft.paths[ring][vertex] = [clamp(x, 0, image.width), clamp(y, 0, image.height)];
     }
+    if (draft.region) draft.region = { polygon: draft.paths[0], rings: draft.paths.slice(1) };
   }
 
   function finish(state, point) {
@@ -119,18 +126,20 @@
 
   function draw(ctx, state) {
     const zone = selected(state);
-    if (!zone) return;
-    const polygon = (state.draft?.paths || pathsOf(zone)).flat();
-    ctx.lineWidth = 2 / state.view.scale;
+    if (zone) handles(ctx, state.draft?.paths || pathsOf(zone), state.view.scale);
+  }
+
+  function handles(ctx, paths, scale) {
+    ctx.lineWidth = 2 / scale;
     ctx.strokeStyle = '#064c47';
     ctx.fillStyle = '#fff';
-    for (const [x, y] of polygon) {
+    for (const [x, y] of paths.flat()) {
       ctx.beginPath();
-      ctx.arc(x, y, 5 / state.view.scale, 0, Math.PI * 2);
+      ctx.arc(x, y, 5 / scale, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }
   }
 
-  CE.contours = { controls, start, preview, finish, draw };
+  CE.contours = { controls, grab, start, preview, finish, draw, handles };
 })(globalThis.CamioEditor);
