@@ -1,65 +1,66 @@
 <!doctype html>
 <html lang="uk">
-<head>
-<meta charset="utf-8">
-<title>Simple CamIO — редактор карт</title>
-<style>
-  :root { --panel: 320px; }
-  * { box-sizing: border-box; }
-  body { margin: 0; font: 14px system-ui, sans-serif; display: flex; height: 100vh; }
-  #stage { flex: 1; position: relative; background: #f4f4f5; overflow: hidden; }
-  /* canvas is a replaced element: with inset:0 and width:auto, CSS resolves the
-     over-constraint by ignoring right/bottom and keeping the intrinsic 300x150,
-     which parks a tiny canvas in the corner. Explicit 100% is what stretches it. */
-  #canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-  #side { width: var(--panel); border-left: 1px solid #d4d4d8; padding: 12px;
-          overflow-y: auto; background: #fff; }
-  /* The open-project control lives OUTSIDE #panel on purpose: render()
-     replaces #panel.innerHTML wholesale, and a control that vanishes with
-     it is unreachable on a fresh page - which is when you most need it. */
-  #side-head { padding-bottom: 10px; margin-bottom: 10px;
-               border-bottom: 1px solid #e4e4e7; }
-  #toolbar { position: absolute; top: 8px; left: 8px; z-index: 2; display: flex; gap: 4px; }
-  #toolbar button[aria-pressed="true"] { background: #18181b; color: #fff; }
-  #drop { position: absolute; inset: 0; display: grid; place-items: center;
-          background: #fafafa; font-size: 16px; color: #52525b; }
-  .findings { margin-top: 12px; }
-  .finding { padding: 6px 8px; margin: 4px 0; border-radius: 4px; }
-  .finding.blocking { background: #fee2e2; }
-  .finding.warning  { background: #fef3c7; }
-</style>
-</head>
-<body>
-<div id="stage">
-  <div id="toolbar">
-    <button data-mode="zones"     aria-pressed="true">Зони</button>
-    <button data-mode="labels"    aria-pressed="false">Підписи</button>
-    <button data-mode="calibrate" aria-pressed="false">Масштаб</button>
-    <button data-mode="graph"     aria-pressed="false">Граф</button>
-  </div>
-  <canvas id="canvas"></canvas>
-  <div id="drop">Перетягни зображення карти сюди, або <input id="file" type="file" accept="image/*"></div>
-</div>
-<aside id="side">
-  <div id="side-head">
-    <label>Відкрити проєкт: <input id="open-project" type="file" accept=".json"></label>
-  </div>
-  <div id="panel"></div>
-</aside>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Simple CamIO — редактор карт</title>
+    <link rel="stylesheet" href="src/ui/editor.css" />
+  </head>
+  <body class="start">
+    <header>
+      <b aria-hidden="true">◈</b><strong>CamIO</strong>
+      <span id="title">Редактор карт</span>
+      <button id="new">Нова карта</button>
+      <label class="btn"
+        >Відкрити проєкт<input id="open-project" type="file" accept=".json"
+      /></label>
+      <div id="actions">
+        <button id="save-project">Зберегти проєкт</button>
+        <button id="export-all" class="primary">Експорт · 4 файли</button>
+      </div>
+    </header>
+    <nav id="toolbar" aria-label="Інструменти карти">
+      <button data-mode="zones">Зони</button>
+      <button data-mode="labels">Підписи</button>
+      <button data-mode="calibrate">Масштаб</button>
+      <button data-mode="graph">Маршрути</button>
+    </nav>
+    <main id="stage">
+      <canvas
+        id="canvas"
+        aria-label="Робоче поле карти"
+        aria-describedby="hint"
+      ></canvas>
+      <div id="drop">
+        <article>
+          <h1>Створіть інтерактивну карту</h1>
+          <p>Перетягніть сюди зображення PNG або JPEG</p>
+          <label class="btn primary"
+            >Вибрати зображення<input id="file" type="file" accept="image/*"
+          /></label>
+          <button id="demo">Спробувати на прикладі</button>
+        </article>
+      </div>
+    </main>
+    <aside id="side"><div id="panel"></div></aside>
+    <footer id="hint" aria-live="polite"></footer>
 
-<script src="src/geometry.js"></script>
-<script src="src/palette.js"></script>
-<script src="src/project.js"></script>
-<script src="src/calibration.js"></script>
-<script src="src/graph.js"></script>
-<script src="src/validate.js"></script>
-<script src="src/export-model.js"></script>
-<script src="src/raster.js"></script>
-<script src="src/ui/export.js"></script>
-<script src="src/ui/render.js"></script>
-<script src="src/ui/modes.js"></script>
-<script src="src/ui/panel.js"></script>
-<script src="src/ui/app.js"></script>
-<script>CamioEditor.app.boot();</script>
-</body>
+    <script src="src/geometry.js"></script>
+    <script src="src/palette.js"></script>
+    <script src="src/project.js"></script>
+    <script src="src/calibration.js"></script>
+    <script src="src/graph.js"></script>
+    <script src="src/validate.js"></script>
+    <script src="src/export-model.js"></script>
+    <script src="src/raster.js"></script>
+    <script src="src/ui/export.js"></script>
+    <script src="src/ui/render.js"></script>
+    <script src="src/ui/modes.js"></script>
+    <script src="src/ui/panel.js"></script>
+    <script src="src/ui/demo.js"></script>
+    <script src="src/ui/app.js"></script>
+    <script>
+      CamioEditor.app.boot();
+    </script>
+  </body>
 </html>

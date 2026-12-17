@@ -101,6 +101,7 @@ test('a deleted zone takes its graph node and edges with it', async ({ page }) =
   expect((await state(page)).graph.edges).toHaveLength(1);
 
   await page.click('#toolbar button[data-mode="zones"]');
+  page.once('dialog', dialog => dialog.accept());
   await page.locator('#zone-list button').first().click();
 
   const after = await state(page);
@@ -145,7 +146,7 @@ test('a fresh page can open a saved project without loading an image first', asy
   const errors = await open(page);
 
   await expect(page.locator('#open-project')).toBeVisible();
-  await expect(page.locator('#panel')).toContainText('відкрий збережений проєкт');
+  await expect(page.getByText('Відкрити проєкт', { exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -158,4 +159,100 @@ test('the open control survives a panel re-render', async ({ page }) => {
 
   await expect(page.locator('#open-project')).toBeVisible();
   expect(await page.locator('#open-project').count()).toBe(1);
+});
+
+test('the demo opens ready for edits and clicking a zone selects its label', async ({ page }) => {
+  const errors = await open(page);
+  await page.click('#demo');
+  await expect(page.locator('#findings')).toContainText('Готово до експорту');
+  const p = await at(page, 200, 180);
+  await page.mouse.click(p.x, p.y);
+  await expect(page.locator('#zone-list input').first()).toBeFocused();
+  await page.keyboard.type('Нова назва');
+  expect((await state(page)).zones[0].label).toBe('Нова назва');
+  page.once('dialog', d => d.dismiss());
+  await page.locator('#zone-list button').first().click();
+  expect((await state(page)).zones).toHaveLength(4);
+  expect(errors).toEqual([]);
+});
+
+test('labels mode targets the topmost zone and does not create a new one', async ({ page }) => {
+  await open(page);
+  await loadImage(page);
+  await drawPolygon(page, [[30, 30], [400, 30], [400, 400], [30, 400]]);
+  await drawPolygon(page, [[80, 80], [240, 80], [240, 240], [80, 240]]);
+  await page.click('[data-mode=labels]');
+  const p = await at(page, 130, 130);
+  await page.mouse.click(p.x, p.y);
+  await page.keyboard.type('Каса');
+  expect((await state(page)).zones.map(z => z.label)).toEqual(['', 'Каса']);
+});
+
+test('route actions work without shortcuts and typing cannot delete a node', async ({ page }) => {
+  await open(page);
+  await loadImage(page);
+  await drawPolygon(page, [[50, 50], [200, 50], [200, 200]]);
+  await page.click('[data-mode=graph]');
+  const p = await at(page, 350, 250);
+  await page.mouse.click(p.x, p.y);
+  await page.locator('#zone-list input').focus();
+  await page.keyboard.press('o');
+  await page.keyboard.press('Delete');
+  expect((await state(page)).graph.origin).toBeNull();
+  await page.click('#set-origin');
+  expect((await state(page)).graph.origin).toBe('waypoint-1');
+  await page.click('#remove-node');
+  expect((await state(page)).graph.nodes).toHaveLength(0);
+});
+
+test('a long zone list scrolls independently of the map and project actions', async ({ page }) => {
+  await open(page);
+  await loadImage(page);
+  for (let i = 0; i < 20; i++) {
+    const x = 20 + i * 36;
+    await drawPolygon(page, [[x, 20], [x + 25, 20], [x, 60]]);
+  }
+  for (const width of [1366, 390]) {
+    await page.setViewportSize({ width, height: 768 });
+    await page.locator('#zone-list input').last().focus();
+    await expect(page.locator('#save-project')).toBeInViewport();
+    await expect(page.locator('#export-all')).toBeInViewport();
+    expect((await page.locator('#canvas').boundingBox()).width).toBeGreaterThan(width * 0.7);
+    expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+});
+
+test('a cancelled or unreadable replacement preserves the current project', async ({ page }) => {
+  const errors = await open(page);
+  await page.click('#demo');
+  await page.waitForSelector('#zone-list input');
+  const before = await state(page);
+  const invalid = { name: 'broken.json', mimeType: 'application/json', buffer: Buffer.from('{') };
+  const dialogs = [];
+  page.on('dialog', async d => {
+    dialogs.push(d.type());
+    if (dialogs.length === 1) await d.dismiss();
+    else await d.accept();
+  });
+  await page.setInputFiles('#open-project', invalid);
+  await page.setInputFiles('#open-project', invalid);
+  await expect.poll(() => dialogs).toEqual(['confirm', 'confirm', 'alert']);
+  expect(await state(page)).toEqual(before);
+  expect(errors).toEqual([]);
+});
+
+test('touch can select and rename a zone on a narrow screen', async ({ browser }) => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  try {
+    await open(page);
+    await page.tap('#demo');
+    await page.waitForSelector('#zone-list input');
+    const p = await at(page, 600, 400);
+    await page.touchscreen.tap(p.x, p.y);
+    await expect(page.locator('#zone-list input').last()).toBeFocused();
+    await page.keyboard.type('Видача документів');
+    expect((await state(page)).zones[3].label).toBe('Видача документів');
+  } finally {
+    await page.close();
+  }
 });
