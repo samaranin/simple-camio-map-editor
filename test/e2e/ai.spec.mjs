@@ -180,6 +180,7 @@ const DEMO = ['Рецепція', 'Консультації', 'Каса', 'Па�
 test('only a corrected and accepted suggestion reaches the saved project and both exports', async ({ page }) => {
   const errors = await open(page);
   await page.click('#demo');
+  await page.waitForFunction(() => !!CamioEditor.app.state.project);
   await page.evaluate(() => {
     const { project } = CamioEditor.app.state;
     project.audio.recordings = [{ name: 'old.wav', url: 'data:audio/wav;base64,AAAA' }];
