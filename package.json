@@ -4,6 +4,7 @@
   "private": true,
   "description": "Static editor that authors Simple CamIO map models",
   "scripts": {
+    "build": "node scripts/build.mjs",
     "test": "node --test 'test/*.test.js'",
     "test:e2e": "playwright test"
   },

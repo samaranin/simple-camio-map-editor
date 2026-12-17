@@ -1,8 +1,9 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const PAGE = 'file://'
-  + path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..', 'index.html');
+// Set CAMIO_PAGE to run the same scenarios against the standalone build.
+export const PAGE = 'file://' + path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..',
+  process.env.CAMIO_PAGE || 'index.html');
 
 /** Load the page and fail the test on any console error or uncaught exception. */
 export async function open(page) {
