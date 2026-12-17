@@ -34,6 +34,18 @@
     if (!item || ai.step !== 'response') return;
     const [x,y] = exchange.pixel(item.seed, state.project.image);
     ctx.save();
+    // Thin outlines for the rest of the list. The selected contour is the draft.
+    ctx.strokeStyle = '#7234ad';
+    ctx.lineWidth = 1.5 / scale;
+    ai.shapes.forEach((shape, i) => {
+      if (!shape || shape.polygon.length < 2 || (i === ai.index && state.draft?.region)) return;
+      ctx.setLineDash(shape.problem ? [2 / scale, 4 / scale] : []);
+      ctx.beginPath();
+      for (const point of shape.polygon) ctx.lineTo(...point);
+      ctx.closePath();
+      ctx.stroke();
+    });
+    ctx.setLineDash([]);
     ctx.translate(x + 0.5, y + 0.5);
     ctx.scale(1 / scale, 1 / scale);
     ctx.beginPath();
@@ -82,7 +94,8 @@
           <label>Виберіть пропозицію<select id="ai-list"></select></label>
           <p id="ai-description"></p>
           <label>Допуск кольору <output></output><input type="range" min="0" max="150" id="ai-range"></label>
-          <button id="ai-outline" class="primary">Уточнити контур</button>
+          <button id="ai-outline" class="primary">Контур за кольором</button>
+          <button id="ai-contour">Контур від AI</button>
           <p id="ai-result" role="status"></p>
           <button id="ai-save">Зберегти чернетку JSON</button>
         </div>
@@ -94,14 +107,13 @@
     const status = get('status'), prompt = get('prompt'), raw = get('raw'), list = get('list');
     function step(value) {
       ai.step = value;
-      state.draft = null;
-      status.textContent = get('result').textContent = '';
+      status.textContent = '';
       if (value === 'request') get('copy').after(status);
       else get('preview').before(status);
       get('prepare').hidden = value !== 'request';
       get('receive').hidden = value !== 'response';
       for (const key of ['request', 'response']) get(key).setAttribute('aria-pressed', key === value);
-      CE.app.redraw();
+      select();
     }
     get('request').onclick = () => step('request');
     get('response').onclick = () => step('response');
@@ -143,6 +155,13 @@
       ai.index = list.selectedIndex;
       const item = ai.data?.suggestions[ai.index];
       get('description').textContent = item?.description || '';
+      const shape = item && ai.shapes[ai.index];
+      get('contour').hidden = !shape;
+      if (shape && ai.step === 'response') {
+        if (!shape.problem) state.draft = { region: { polygon: shape.polygon, rings: [] } };
+        get('result').textContent = shape.problem ? shape.problem + ' Спробуйте контур за кольором.'
+          : 'Пунктир показує контур від AI. Перевірте його на карті.';
+      }
       CE.app.redraw();
     }
     function populate() {
@@ -153,7 +172,7 @@
       list.selectedIndex = ai.index;
       select();
     }
-    list.onchange = select;
+    list.onchange = get('contour').onclick = select;
     const range = get('range'), output = block.querySelector('output');
     range.value = output.value = ai.tolerance;
     range.oninput = () => {
@@ -191,6 +210,7 @@
         const data = exchange.parse(text, ai.id);
         if (!data.suggestions.length) throw new Error('AI не запропонував зон.');
         ai.data = data;
+        ai.shapes = data.suggestions.map(item => exchange.shape(item, state.project.image));
         ai.raw = raw.value = text;
         ai.index = 0;
         populate();
