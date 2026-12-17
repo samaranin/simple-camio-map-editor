@@ -93,7 +93,9 @@
           width: image.naturalWidth, height: image.naturalHeight,
         });
       }
+      const guide = CE.photo.guide(image, project.image.tone);
       session.flush();
+      state.guide = guide;
       state.draft = null;
       state.image = image;
       state.project = project;
@@ -162,6 +164,7 @@
       button.addEventListener('click', () => setMode(button.dataset.mode));
     }
 
+    CE.photo.attach(project => load(null, false, { project }));
     session = CE.session.attach(state, load);
     fitView = CE.viewport.attach(state, redraw);
 

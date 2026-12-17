@@ -492,3 +492,56 @@ article {
 }
 #zone-list details button:hover { background: #def4ee; }
 #zone-list details a { display: block; color: #07675f; }
+
+#drop { align-items: safe center; }
+#photo {
+  width: min(760px, 96vw);
+  max-width: 96vw;
+  max-height: 96dvh;
+  color: #173348;
+  border: 0;
+  border-radius: 16px;
+  padding: clamp(14px, 3vw, 26px);
+}
+#photo:has(#photo-edit[hidden]) { width: min(460px, 96vw); }
+#photo::backdrop { background: #102a40a1; }
+#photo form { float: right; }
+#photo form button { padding: 3px 11px; font-size: 20px; }
+#photo h2 { font-size: 20px; }
+#photo p { clear: both; font-size: 14px; line-height: 1.45; color: #435c70; }
+#photo-pick .btn { margin: 2px 0; }
+#photo-stage {
+  display: grid;
+  place-items: center;
+  background: #183147;
+  border-radius: 10px;
+  height: clamp(210px, 47dvh, 520px);
+}
+#photo-frame { position: relative; }
+#photo-canvas, #photo-handles svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+#photo-handles polygon { stroke: #ffde74; stroke-width: 3; fill: #00665d22; }
+#photo-handles button {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  touch-action: none;
+  user-select: none;
+  padding: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 2px solid white;
+  color: #142d41;
+  background: #ffde74;
+  box-shadow: 0 1px 5px #0008;
+  cursor: grab;
+}
+#photo-handles button:active { cursor: grabbing; }
+#photo-crop, #photo-tone { margin-top: 12px; }
+#photo-tone label { display: grid; grid-template-columns: 6em 1fr 3em; gap: 8px; font-size: 14px; align-items: center; }
+#photo-tone input { width: 100%; min-width: 0; accent-color: #07675f; height: 28px; }
+.photo-actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; margin-top: 14px; }
+#photo-status:not(:empty) { margin-top: 10px; font-size: 14px; }
+@media (max-width: 440px) {
+  #photo button { padding: 10px 8px; font-size: 13px; }
+  #drop article { padding: 20px 12px; }
+}

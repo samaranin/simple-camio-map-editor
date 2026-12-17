@@ -30,7 +30,7 @@
 
     const { scale, offsetX, offsetY } = state.view;
     ctx.setTransform(scale, 0, 0, scale, offsetX, offsetY);
-    ctx.drawImage(state.image, 0, 0);
+    ctx.drawImage(state.guide || state.image, 0, 0);
 
     for (const original of state.project.zones) {
       const zone = state.draft?.edit === original
