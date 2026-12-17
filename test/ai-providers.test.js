@@ -66,7 +66,8 @@ test('errors are explained without the server message or the key', async () => {
     ['openai', 429, { error: { ...leak, code: 'rate_limit_exceeded' } }, /ліміт запитів/],
     ['gemini', 429, { error: { ...leak, status: 'RESOURCE_EXHAUSTED' } }, /ліміт запитів/],
     ['gemini', 403, { error: leak }, /доступі/], ['gemini', 404, { error: leak }, /Модель/],
-    ['openai', 400, { error: leak }, /код 400/], ['openai', 503, null, /недоступний/], ['gemini', 413, 'x', /завелике/],
+    ['openai', 400, { error: { ...leak, code: 'invalid_schema', param: 'text.format' } }, /\(400, invalid_schema, text\.format\)/],
+    ['gemini', 400, { error: { ...leak, code: 400, status: 'INVALID_ARGUMENT' } }, /\(400, INVALID_ARGUMENT\)/], ['openai', 503, null, /недоступний/], ['gemini', 413, 'x', /завелике/],
   ];
   for (const [id, status, data, reason] of cases) {
     await assert.rejects(ai.send(id, options, { fetch: reply(status, data) }), error => {

@@ -153,7 +153,7 @@ test('a late reply never reaches another map', async ({ page }) => {
   expect(await page.evaluate(() => CamioEditor.app.state.ai.data)).toBeFalsy();
 });
 
-test('the page cannot connect to any other address', async ({ page }) => {
+test('page scripts cannot send requests to any other address', async ({ page }) => {
   await open(page);
   let reached = false;
   await page.route('https://example.com/**', route => { reached = true; return route.fulfill({ headers: cors, body: 'x' }); });

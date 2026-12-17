@@ -69,7 +69,9 @@
     if (status === 413) return 'Зображення завелике для ' + name + '. Використайте ручний обмін.';
     if (status === 429) return 'Перевищено ліміт запитів ' + name + '. Зачекайте й спробуйте ще раз.';
     if (status >= 500) return name + ' тимчасово недоступний. Спробуйте пізніше.';
-    return name + ' не прийняв запит (код ' + status + '). Перевірте, чи модель підтримує зображення.';
+    // Short machine codes help to find the cause and cannot hold a sentence.
+    const hints = [error.code, error.param, error.status].filter(v => typeof v === 'string' && /^[\w.[\]-]{1,60}$/.test(v));
+    return name + ' не прийняв запит (' + [status, ...hints].join(', ') + '). Перевірте, чи модель підтримує зображення.';
   }
 
   /** Take the reply text out of a successful response. */
