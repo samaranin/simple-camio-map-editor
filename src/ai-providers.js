@@ -53,11 +53,12 @@
       name: 'Claude', host: 'api.anthropic.com', model: 'claude-opus-5-5',
       models: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'],
       note: 'Умови Anthropic для API призначені для організацій, не для особистого використання. За ними Anthropic не навчає моделі на даних із запитів.',
-      maxImage: 10 * 1024 * 1024,
+      // Claude takes images up to 10 MB in base64.
+      maxBody: 10 * 1024 * 1024,
       path: () => '/v1/messages',
       // Anthropic asks browser clients to confirm that the key is the person's own.
       auth: key => ({ 'x-api-key': key, 'anthropic-version': '2026-10-21', 'anthropic-dangerous-direct-browser-access': 'true' }),
-      // A refusal is explained, not sent to another model: the person decides what to pay for.
+      // No `fallbacks`: a refusal is explained, and the person decides whether to pay for another model.
       body: ({ model, prompt, image, task }) => ({
         model, max_tokens: maxTokens,
         output_config: { effort: 'medium', format: { type: 'json_schema', schema: task.schema } },
@@ -101,7 +102,7 @@
     if (!/^[\x21-\x7e]{8,512}$/.test(key)) throw new Error('Введіть API-ключ без пробілів.');
     if (!/^[\w.-]{1,100}$/.test(model)) throw new Error('Перевірте назву моделі.');
     const text = JSON.stringify(provider.body({ model, prompt, image, task }));
-    if (text.length > maxBody || base64(image).length > (provider.maxImage || maxBody)) {
+    if (text.length > (provider.maxBody || maxBody)) {
       throw new Error('Зображення завелике для прямого запиту. Використайте ручний обмін.');
     }
     return { url: 'https://' + provider.host + provider.path(model), init: {
