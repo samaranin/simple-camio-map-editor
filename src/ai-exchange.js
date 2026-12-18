@@ -11,6 +11,9 @@
     other: ['Інше тактильне зображення', 'Other tactile graphic'],
   };
   const maxBytes = 512 * 1024;
+  // Area runs add to one list. The prompt still asks for 100 at a time.
+  const maxSuggestions = 300;
+  const mismatch = 'Перевірте imageId. Відповідь не відповідає цій карті.';
 
   // Detect accidental mix-ups between maps, including same-size photos.
   // This is a stable reference for manual exchange, not authentication.
@@ -61,12 +64,27 @@
     catch { throw new Error('Вставте коректний JSON без пояснень.'); }
   }
 
-  function parse(raw, imageId) {
+  /**
+   * A reply for one part of the map has the ID `ref@x0,y0,x1,y1` in source
+   * pixels. Returns that area, or null for the whole map.
+   */
+  function areaOf(imageId, ref, { width, height }) {
+    if (imageId === ref) return null;
+    const match = typeof imageId === 'string' && imageId.match(/^([0-9a-f]{8})@(\d{1,6}),(\d{1,6}),(\d{1,6}),(\d{1,6})$/);
+    const area = match && match[1] === ref ? match.slice(2).map(Number) : null;
+    if (!area || area[2] > width || area[3] > height || area[2] - area[0] < 64 || area[3] - area[1] < 64) {
+      throw new Error(mismatch);
+    }
+    return area;
+  }
+
+  // Without the image size, only a reply for the whole map is valid.
+  function parse(raw, imageId, image) {
     const data = decode(raw);
     if (data?.version !== 1 && data?.version !== 2) throw new Error('Потрібна версія 1 або 2 формату AI.');
-    if (data.imageId !== imageId) throw new Error('Перевірте imageId. Відповідь не відповідає цій карті.');
-    if (!Array.isArray(data.suggestions) || data.suggestions.length > 100) {
-      throw new Error('Очікується масив suggestions до 100 пропозицій.');
+    if (data.imageId !== imageId && !(image && areaOf(data.imageId, imageId, image))) throw new Error(mismatch);
+    if (!Array.isArray(data.suggestions) || data.suggestions.length > maxSuggestions) {
+      throw new Error('Очікується масив suggestions до ' + maxSuggestions + ' пропозицій.');
     }
     const valid = (s, limit) => typeof s === 'string' && s.length <= limit && !/[\0-\x08\x0b-\x1f]/.test(s);
     const isPoint = p => Array.isArray(p) && p.length === 2 && p.every(v => Number.isFinite(v) && v >= 0 && v <= 1);
@@ -90,7 +108,7 @@
       }
       return { ...result, line, width };
     });
-    return { version: 2, imageId, suggestions };
+    return { version: 2, imageId: data.imageId, suggestions };
   }
 
   // Walk one side of the line forward and the other side back. Join gentle
@@ -138,7 +156,30 @@
     return [Math.min(width - 1, Math.floor(x * width)), Math.min(height - 1, Math.floor(y * height))];
   }
 
-  const api = { types, maxBytes, reference, prompt, decode, parse, pixel, shape };
+  /**
+   * Move an area reply into whole-map coordinates. A strip becomes a contour,
+   * because its width is a share of the area. A strip that a draft could not
+   * hold again keeps only its point.
+   */
+  function place(reply, ref, [x0, y0, x1, y1], { width, height }) {
+    const crop = { width: x1 - x0, height: y1 - y0 };
+    const move = ([x, y]) => [(x0 + x * crop.width) / width, (y0 + y * crop.height) / height];
+    const suggestions = reply.suggestions.map(item => {
+      const { contour, line, width: _, ...result } = item;
+      result.seed = move(item.seed);
+      if (contour) result.contour = contour.map(move);
+      if (line) {
+        const { polygon, problem } = shape(item, crop);
+        if (!problem && polygon.length <= 200) {
+          result.contour = polygon.map(([x, y]) => [(x0 + x) / width, (y0 + y) / height]);
+        }
+      }
+      return result;
+    });
+    return { ...reply, imageId: ref, suggestions };
+  }
+
+  const api = { types, maxBytes, maxSuggestions, reference, areaOf, prompt, decode, parse, place, pixel, shape };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else global.CamioEditor.aiExchange = api;
 })(globalThis);

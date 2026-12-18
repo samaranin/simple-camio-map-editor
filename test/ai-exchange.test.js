@@ -26,7 +26,7 @@ test('rejects malformed, oversized, mismatched and unsupported responses', () =>
   assert.throws(() => ai.parse('{', imageId));
   assert.throws(() => ai.parse('і'.repeat(ai.maxBytes), imageId), /512/);
   for (const bad of [null, {}, { ...draft, version: 3 }, { ...draft, imageId: ai.reference('different') },
-    { ...draft, suggestions: Array(101).fill(zone) }, { ...draft, suggestions: {} }]) assert.throws(() => parse(bad));
+    { ...draft, suggestions: Array(301).fill(zone) }, { ...draft, suggestions: {} }]) assert.throws(() => parse(bad));
 });
 
 test('rejects the entire list when any one entry is invalid', () => {
@@ -89,4 +89,46 @@ test('a bad contour is reported without losing the suggestion', () => {
   assert.match(ai.shape({ contour: [[0,0],[1,1],[1,0],[0,1]] }, image).problem, /перетинає/);
   assert.match(ai.shape({ contour: [[0,0],[0.001,0],[0,0.001]] }, image).problem, /замалий/);
   assert.match(ai.shape({ line: [[0.5,0.5],[0.5,0.5]], width: 0.1 }, image).problem, /замалий/);
+});
+
+const wide = { width: 1000, height: 500 };
+const areaId = imageId + '@100,50,300,250';
+
+test('an area reply names its part of this map', () => {
+  assert.equal(ai.areaOf(imageId, imageId, wide), null);
+  assert.deepEqual(ai.areaOf(areaId, imageId, wide), [100,50,300,250]);
+  for (const bad of [ai.reference('other') + '@100,50,300,250', imageId + '@100,50,163,250', imageId + '@100,50,300,501',
+    imageId + '@100,50,1001,250', imageId + '@100.5,50,300,250', imageId + '@300,50,100,250', imageId + '@1,2,3', 5]) {
+    assert.throws(() => ai.areaOf(bad, imageId, wide), /не відповідає/);
+  }
+  const raw = JSON.stringify({ ...draft, imageId: areaId });
+  assert.equal(ai.parse(raw, imageId, wide).imageId, areaId);
+  assert.throws(() => ai.parse(raw, imageId), /не відповідає/);
+});
+
+test('an area reply moves into whole-map coordinates', () => {
+  const area = [100,50,300,250];
+  const reply = { version: 2, imageId: areaId, suggestions: [
+    { ...zone, seed: [0,1], contour: [[0,0],[1,0],[1,1],[0,1]] },
+    { ...zone, seed: [0.5,0.5], line: [[0,0.5],[1,0.5]], width: 0.1 },
+    { ...zone, seed: [0.5,0.5], line: [[0.5,0.5],[0.5,0.5]], width: 0.1 },
+  ] };
+  const before = JSON.stringify(reply);
+  const placed = ai.place(reply, imageId, area, wide);
+  assert.equal(JSON.stringify(reply), before);
+  assert.equal(placed.imageId, imageId);
+  const [box, strip, dot] = placed.suggestions;
+  assert.deepEqual(box.seed, [0.1, 0.5]);
+  assert.deepEqual(box.contour, [[0.1,0.1],[0.3,0.1],[0.3,0.5],[0.1,0.5]]);
+  // The width is a share of the crop: 0.1 of 200 px is 20 px.
+  assert.deepEqual(ai.shape(strip, wide).polygon, [[100,160],[300,160],[300,140],[100,140]]);
+  assert.equal(strip.line, undefined);
+  assert.deepEqual(dot, { ...zone, seed: [0.2,0.3] });
+  assert.deepEqual(ai.parse(JSON.stringify(placed), imageId), placed);
+});
+
+test('a strip at the edge of the area stays inside it', () => {
+  const reply = { version: 2, imageId: areaId, suggestions: [{ ...zone, line: [[0,0],[1,0],[1,1]], width: 0.3 }] };
+  const { polygon } = ai.shape(ai.place(reply, imageId, [100,50,300,250], wide).suggestions[0], wide);
+  assert.ok(polygon.every(([x, y]) => x >= 100 && x <= 300 && y >= 50 && y <= 250));
 });

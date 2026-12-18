@@ -183,3 +183,36 @@ test('a direct text request names the sent zone data and holds no route, scale o
   expect(sent).not.toMatch(/waypoint|pixelsPerCm|data:audio|"edges"/);
   expect(errors).toEqual([]);
 });
+
+test('an area request sends only the crop, and changing the area meanwhile does not move its reply', async ({ page }) => {
+  const errors = await open(page);
+  await loadImage(page);
+  const imageId = await start(page);
+  for (let i = 0; i < 3; i++) await page.click('#zoom-in');
+  await page.click('#ai-area');
+  const area = await page.evaluate(() => CamioEditor.app.state.ai.area);
+  const [x0, y0, x1, y1] = area, w = x1 - x0, h = y1 - y0;
+  await expect(page.locator('#ai-consent')).toContainText('лише вибраної області');
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const reply = { version: 2, imageId: imageId + '@' + area.join(','), suggestions };
+  const calls = await api(page, OPENAI, async () => { await gate; return [200, openai(JSON.stringify(reply))]; });
+  await page.fill('#ai-key', KEY);
+  await page.click('#ai-send');
+  await expect.poll(() => calls.length).toBe(1);
+  await page.click('#ai-whole');
+  await expect(page.locator('#ai-consent')).not.toContainText('області');
+  release();
+  await expect(page.locator('#ai-label')).toHaveValue('Кімната');
+  const body = JSON.parse(calls[0].postData());
+  expect(body.input[0].content[0].text).toContain(reply.imageId);
+  expect(await page.evaluate(async src => {
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    return [img.width, img.height];
+  }, body.input[0].content[1].image_url)).toEqual([w * 2, h * 2]);
+  expect(await page.evaluate(() => CamioEditor.app.state.ai.data.suggestions[0].seed))
+    .toEqual([(x0 + w / 2) / 800, (y0 + h / 2) / 600]);
+  expect(errors).toEqual([]);
+});
