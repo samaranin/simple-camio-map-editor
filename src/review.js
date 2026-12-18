@@ -31,7 +31,8 @@
    */
   function merge(data, reply, [x0, y0, x1, y1], { width, height }) {
     const inside = ([x, y]) => x >= x0 / width && x <= x1 / width && y >= y0 / height && y <= y1 / height;
-    const kept = (data?.suggestions || []).filter(item => item.touched || statusOf(item) !== 'pending' || !inside(item.seed));
+    // Every decision goes through update, so touched covers it too.
+    const kept = (data?.suggestions || []).filter(item => item.touched || !inside(item.seed));
     const suggestions = kept.concat(reply.suggestions);
     if (suggestions.length > exchange.maxSuggestions) {
       throw new Error('У чернетці буде понад ' + exchange.maxSuggestions + ' пропозицій. Виберіть меншу область.');
