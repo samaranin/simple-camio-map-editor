@@ -17,7 +17,9 @@
         audio.recordings = clips;
       }
     }
-    return { data: JSON.stringify({ zones, graph, calibration }), clips: audio.recordings, review };
+    // The overview and the language are the only audio settings a person edits.
+    const text = { overview: audio.mapDescriptionText, lang: audio.lang };
+    return { data: JSON.stringify({ zones, graph, calibration, text }), clips: audio.recordings, review };
   }
 
   const differs = (a, b) => a.data !== b.data || a.clips !== b.clips;
@@ -137,7 +139,13 @@
       const changed = differs(history[index], history[index + delta]);
       index += delta;
       group = null;
-      Object.assign(state.project, JSON.parse(history[index].data));
+      const { text, ...data } = JSON.parse(history[index].data);
+      Object.assign(state.project, data);
+      // Merge into audio: it also holds the recordings and the shared sounds.
+      const { audio } = state.project;
+      audio.mapDescriptionText = text.overview;
+      if (text.lang === undefined) delete audio.lang;
+      else audio.lang = text.lang;
       state.project.audio.recordings = history[index].clips;
       if (state.ai) state.ai.data = history[index].review;
       state.draft = state.selectedZoneId = state.selectedNodeId = null;

@@ -28,6 +28,8 @@
     return `${audioDir}/tts/map_description.wav`;
   }
 
+  const projects = typeof require === 'function' ? require('./project.js') : null;
+
   function toModel(project, { rasterPath, templatePath, audioDir }) {
     if (!project.calibration || !project.calibration.pixelsPerCm) {
       throw new Error('cannot export: the project has no calibration');
@@ -44,6 +46,8 @@
 
       map_description: mapDescriptionPath(audioDir),
       mapDescriptionText: audio.mapDescriptionText,
+      // Simple CamIO picks the narration voice by this tag.
+      lang: (projects || global.CamioEditor.project).language(audio),
       blipsound: audio.blipsound,
       welcome_message: audio.welcomeMessage,
       goodbye_message: audio.goodbyeMessage,

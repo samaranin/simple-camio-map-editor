@@ -19,6 +19,25 @@
     mapDescriptionText: '',
   });
 
+  // Simple CamIO accepts the same tags. A map without a tag is Ukrainian.
+  const LANGUAGE = /^[A-Za-z]{2,3}([-_][A-Za-z0-9]{1,8}){0,4}$/;
+  const DEFAULT_LANGUAGE = 'uk-UA';
+  const isLanguage = value => typeof value === 'string' && LANGUAGE.test(value);
+  const language = audio => isLanguage(audio?.lang) ? audio.lang : DEFAULT_LANGUAGE;
+
+  // Text that Simple CamIO and Web CamIO read without a warning.
+  const isText = value => typeof value === 'string' && value.length <= 4096 && !value.includes('\0');
+
+  /** Language and overview from Web CamIO metadata. Bad values are left out. */
+  function fromMetadata(metadata) {
+    const result = {};
+    if (isLanguage(metadata?.lang)) result.lang = metadata.lang;
+    if (isText(metadata?.longDescription) && metadata.longDescription.trim()) {
+      result.mapDescriptionText = metadata.longDescription.trim();
+    }
+    return result;
+  }
+
   function create({ name, imageDataUrl, width, height }) {
     return {
       schemaVersion: SCHEMA_VERSION,
@@ -78,6 +97,14 @@
         }
       }
     }
+    const audio = Object.assign({}, DEFAULT_AUDIO, raw.audio || {});
+    // Projects saved after an import before this editor had the two fields.
+    // The imported metadata fills them once. The project fields win later.
+    if (raw.audio && raw.audio.lang === undefined && raw.audio.web?.metadata) {
+      const { lang, mapDescriptionText } = fromMetadata(raw.audio.web.metadata);
+      if (lang) audio.lang = lang;
+      if (mapDescriptionText && !audio.mapDescriptionText?.trim()) audio.mapDescriptionText = mapDescriptionText;
+    }
     return {
       schemaVersion: SCHEMA_VERSION,
       name: raw.name || '',
@@ -85,7 +112,7 @@
       calibration: raw.calibration || null,
       zones: raw.zones || [],
       graph: raw.graph || { origin: null, nodes: [], edges: [] },
-      audio: Object.assign({}, DEFAULT_AUDIO, raw.audio || {}),
+      audio,
     };
   }
 
@@ -102,7 +129,8 @@
     return `zone-${highest + 1}`;
   }
 
-  const api = { SCHEMA_VERSION, DEFAULT_AUDIO, create, serialize, deserialize, nextZoneId };
+  const api = { SCHEMA_VERSION, DEFAULT_AUDIO, DEFAULT_LANGUAGE, create, serialize, deserialize, nextZoneId,
+    isLanguage, language, isText, fromMetadata };
 
   if (typeof module === 'object' && module.exports) {
     module.exports = api;

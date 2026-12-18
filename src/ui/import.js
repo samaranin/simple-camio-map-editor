@@ -103,6 +103,8 @@
     project.audio.recordings = recordings;
     // Carry the original document settings for subsequent export only.
     project.audio.web = { metadata, options };
+    // The overview and the language become project fields that a person edits.
+    Object.assign(project.audio, CE.project.fromMetadata(metadata));
     return project;
   }
 

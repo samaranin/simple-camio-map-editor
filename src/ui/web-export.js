@@ -50,12 +50,14 @@
     const issues = CE.validate.validate(project).blocking.filter(item => item.zoneId);
     if (issues.length) throw new Error(issues[0].message);
     const today = new Date().toISOString().slice(0, 10);
+    // Language and overview come from the project fields only. An imported
+    // package filled them once on import.
     const metadata = {
-      lang: 'uk-UA', creationDate: today, shortDescription: '',
-      longDescription: audio.mapDescriptionText || '',
+      lang: CE.project.language(audio), creationDate: today, shortDescription: '',
+      longDescription: checkText(audio.mapDescriptionText || ''),
       title: checkText(project.name) || 'Карта', lastUpdate: today,
     };
-    for (const key of ['lang', 'creationDate', 'shortDescription', 'longDescription']) {
+    for (const key of ['creationDate', 'shortDescription']) {
       const value = audio.web?.metadata?.[key];
       if (typeof value === 'string') metadata[key] = value;
     }

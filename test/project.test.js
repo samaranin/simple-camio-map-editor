@@ -119,3 +119,44 @@ test('DEFAULT_AUDIO carries no map-description path, since export derives it', (
   assert.ok(!('mapDescription' in project.DEFAULT_AUDIO));
   assert.strictEqual(project.DEFAULT_AUDIO.mapDescriptionText, '');
 });
+
+test('language defaults to uk-UA and accepts only language tags', () => {
+  assert.strictEqual(project.language({}), 'uk-UA');
+  assert.strictEqual(project.language({ lang: 'en-US' }), 'en-US');
+  assert.strictEqual(project.language({ lang: 'fr_FR' }), 'fr_FR');
+  for (const bad of ['', 'english!', 42, 'x'.repeat(60), 'e']) {
+    assert.strictEqual(project.language({ lang: bad }), 'uk-UA', String(bad));
+  }
+});
+
+test('a project saved after a .camio import takes its language and overview once', () => {
+  const raw = readFixture();
+  raw.audio = { ...raw.audio, mapDescriptionText: '',
+    web: { metadata: { lang: 'en-GB', longDescription: '  First floor.  ' } } };
+  const p = project.deserialize(raw);
+  assert.strictEqual(p.audio.lang, 'en-GB');
+  assert.strictEqual(p.audio.mapDescriptionText, 'First floor.');
+
+  // The person's own fields win over the imported metadata.
+  raw.audio = { ...raw.audio, lang: 'uk-UA', mapDescriptionText: 'Власний опис' };
+  const own = project.deserialize(raw);
+  assert.strictEqual(own.audio.lang, 'uk-UA');
+  assert.strictEqual(own.audio.mapDescriptionText, 'Власний опис');
+});
+
+test('bad imported language or overview is ignored, not an error', () => {
+  const raw = readFixture();
+  raw.audio = { ...raw.audio, web: { metadata: { lang: 'not a tag', longDescription: 42 } } };
+  const p = project.deserialize(raw);
+  assert.ok(!('lang' in p.audio));
+  assert.strictEqual(p.audio.mapDescriptionText, raw.audio.mapDescriptionText || '');
+  raw.audio.web.metadata = { longDescription: 'x'.repeat(4097) };
+  assert.strictEqual(project.deserialize(raw).audio.mapDescriptionText, raw.audio.mapDescriptionText || '');
+});
+
+test('fromMetadata reads only valid values', () => {
+  assert.deepStrictEqual(project.fromMetadata({ lang: 'en-US', longDescription: ' A ' }),
+    { lang: 'en-US', mapDescriptionText: 'A' });
+  assert.deepStrictEqual(project.fromMetadata({ lang: 7, longDescription: 'a\0b' }), {});
+  assert.deepStrictEqual(project.fromMetadata(null), {});
+});
