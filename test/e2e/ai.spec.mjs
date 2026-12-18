@@ -469,8 +469,13 @@ const pngSize = (page, data) => page.evaluate(async src => {
 test('an area reply lands in its own area, replaces only untouched suggestions there, and undoes', async ({ page }) => {
   const errors = await open(page);
   await loadImage(page);
+  await drawPolygon(page, [[300,250],[500,250],[500,350]]);
   const before = await page.evaluate(() => JSON.stringify(CamioEditor.app.state.project));
+  expect(JSON.parse(before).zones).toHaveLength(1);
   const whole = await start(page);
+  await page.selectOption('#ai-task', 'texts');
+  await expect(page.locator('#ai-area-field')).toBeHidden();
+  await page.selectOption('#ai-task', 'zones');
   whole.suggestions = [{ label: 'Зовні', description: '', seed: [0.02,0.02] }, { label: 'Стара в центрі', description: '', seed: [0.5,0.5] }];
   await page.click('#ai-response');
   await page.fill('#ai-raw', JSON.stringify(whole));
@@ -497,6 +502,7 @@ test('an area reply lands in its own area, replaces only untouched suggestions t
   await page.click('#ai-import');
   await expect(page.locator('#ai-status')).toContainText('Нових пропозицій в області — 1');
   await expect(page.locator('#ai-label')).toHaveValue('Нова');
+  expect(await page.evaluate(() => JSON.stringify(CamioEditor.app.state.project))).toEqual(before);
   const labels = () => page.locator('#ai-list option').allTextContents();
   expect(await labels()).toEqual(['○ 1. Зовні — на перевірці', '○ 2. Нова — на перевірці']);
   expect(await page.evaluate(() => CamioEditor.app.state.draft.region.polygon)).toEqual(
@@ -504,6 +510,5 @@ test('an area reply lands in its own area, replaces only untouched suggestions t
       .map(p => p.map(v => Math.round(v * 100) / 100)));
   await page.click('#undo');
   expect(await labels()).toEqual(['○ 1. Зовні — на перевірці', '○ 2. Стара в центрі — на перевірці']);
-  expect(await page.evaluate(() => JSON.stringify(CamioEditor.app.state.project))).toEqual(before);
   expect(errors).toEqual([]);
 });
