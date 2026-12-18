@@ -13,7 +13,7 @@
     job = null;
   }
 
-  function controls(state, host, { image, prompt }) {
+  function controls(state, host, { image, prompt, consent, schema }) {
     const ai = state.ai;
     host.innerHTML = `
       <summary>Надіслати напряму з ключем API</summary>
@@ -40,8 +40,7 @@
       model.value = models[id] ?? providers[id].model;
       key.value = keys[id] || '';
       get('models').replaceChildren(...providers[id].models.map(value => new Option(value, value)));
-      get('consent').textContent = 'Після натискання кнопки PNG карти із сіткою та запит вище буде надіслано до ' + name
-        + ' (' + domain + '). Ваші зони, підписи й маршрути не надсилаються. Запит може бути платним. ' + note;
+      get('consent').textContent = consent(name, domain) + ' ' + note;
       get('send').textContent = 'Надіслати до ' + name;
       for (const field of [provider, model, key, get('forget'), get('send')]) field.disabled = !!job;
       get('cancel').hidden = !job;
@@ -66,7 +65,7 @@
       get('cancel').focus();
       let text = '';
       try {
-        text = await send(id, { model: models[id] ?? providers[id].model, key: keys[id] || '', prompt: prompt(), image: image() },
+        text = await send(id, { model: models[id] ?? providers[id].model, key: keys[id] || '', prompt: prompt(), image: image(), schema },
           { signal: current.controller.signal });
       } catch (error) {
         message = error.message;

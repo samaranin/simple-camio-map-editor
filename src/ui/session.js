@@ -4,7 +4,7 @@
   // Clip objects are immutable. Keep references in history, not a new copy
   // of every base64 string on each edit. Remove unused clips from live saves.
   // Review data is immutable too. It belongs to the history but not to saves.
-  function snapshot({ zones, graph, calibration, audio }, review = null) {
+  function snapshot({ zones, graph, calibration, audio }, review = null, texts = null) {
     if (audio.recordings) {
       const indices = new Map();
       for (const zone of zones) {
@@ -19,7 +19,7 @@
     }
     // The overview and the language are the only audio settings a person edits.
     const text = { overview: audio.mapDescriptionText, lang: audio.lang };
-    return { data: JSON.stringify({ zones, graph, calibration, text }), clips: audio.recordings, review };
+    return { data: JSON.stringify({ zones, graph, calibration, text }), clips: audio.recordings, review, texts };
   }
 
   const differs = (a, b) => a.data !== b.data || a.clips !== b.clips;
@@ -116,10 +116,13 @@
     }
 
     function record(input = null) {
-      if (state.ai) state.ai.data = CE.review.sync(state.ai.data, state.project.zones);
-      const value = snapshot(state.project, state.ai?.data);
+      if (state.ai) {
+        state.ai.data = CE.review.sync(state.ai.data, state.project.zones);
+        state.ai.texts = CE.aiTexts.sync(state.ai.texts, state.project.zones);
+      }
+      const value = snapshot(state.project, state.ai?.data, state.ai?.texts);
       const changed = differs(history[index], value);
-      if (!changed && history[index].review === value.review) return;
+      if (!changed && history[index].review === value.review && history[index].texts === value.texts) return;
       // One focused field is one text edit, even with many keystrokes.
       if (!input || input !== group) {
         history.length = index + 1;
@@ -147,7 +150,10 @@
       if (text.lang === undefined) delete audio.lang;
       else audio.lang = text.lang;
       state.project.audio.recordings = history[index].clips;
-      if (state.ai) state.ai.data = history[index].review;
+      if (state.ai) {
+        state.ai.data = history[index].review;
+        state.ai.texts = history[index].texts;
+      }
       state.draft = state.selectedZoneId = state.selectedNodeId = null;
       buttons();
       if (changed) schedule();

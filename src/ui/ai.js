@@ -1,7 +1,7 @@
 ;(function (CE) {
   'use strict';
 
-  const exchange = CE.aiExchange;
+  const exchange = CE.aiExchange, texts = CE.aiTexts;
 
   // Re-encode the source without camera metadata, user labels or routes.
   // Grid lines live only in the copy prepared for the external service.
@@ -29,17 +29,31 @@
   }
 
   // Both ways in, manual and direct, end here. Throws on a bad reply.
+  // The reply names its kind, so a late or pasted reply opens the right review.
   function accept(state, text) {
-    const { ai } = state, data = exchange.parse(text, ai.id);
+    const { ai } = state;
+    if (exchange.decode(text)?.kind === texts.KIND) {
+      const data = texts.start(texts.parse(text, ai.id, state.project.zones.map(z => z.id)));
+      if (!data.items.length) throw new Error('AI не запропонував текстів.');
+      ai.texts = data;
+      ai.textIndex = 0;
+      ai.task = 'texts';
+      ai.raw = text;
+      ai.message = 'Пропозицій текстів — ' + data.items.length + '.';
+      return;
+    }
+    const data = exchange.parse(text, ai.id);
     if (!data.suggestions.length) throw new Error('AI не запропонував зон.');
     ai.data = CE.review.start(data, ai.data);
     ai.raw = text;
     ai.index = 0;
+    ai.task = 'zones';
     CE.reviewTool.cancel(state);
     ai.message = 'Пропозицій у чернетці — ' + data.suggestions.length + '.';
   }
 
-  const explain = (state, error) => error.message + (state.ai.data ? ' Попередню чернетку збережено.' : '');
+  const explain = (state, error) => error.message
+    + (state.ai.data || state.ai.texts ? ' Попередню чернетку збережено.' : '');
 
   // A reply from a provider. Keep a bad one in the field, so a person can fix it.
   function receive(state, text) {
@@ -59,8 +73,9 @@
   function controls(state, panel) {
     const ai = state.ai ||= {
       id: exchange.reference(state.project.image.dataUrl), type: 'plan', language: 'uk',
-      step: 'request', raw: '', index: 0, tolerance: 24,
+      step: 'request', raw: '', index: 0, tolerance: 24, task: 'zones', scope: 'empty', textIndex: 0,
     };
+    const writing = ai.task === 'texts';
     const block = document.createElement('section');
     block.id = 'ai';
     block.innerHTML = `
@@ -70,9 +85,16 @@
         <button id="ai-response">2. Відповідь</button>
       </div>
       <div id="ai-prepare">
+        <label>Завдання<select id="ai-task">
+          <option value="zones">Знайти зони</option><option value="texts">Написати описи</option>
+        </select></label>
         <p>Додайте PNG та текст запиту до чату з AI, який підтримує зображення.</p>
-        <label>Тип зображення<select id="ai-type"></select></label>
-        <label>Мова запиту й підписів<select id="ai-language">
+        <label id="ai-scope-field">Які зони описати<select id="ai-scope">
+          <option value="empty">Зони без детального опису</option><option value="all">Усі зони</option>
+        </select></label>
+        <p id="ai-sent"></p>
+        <label id="ai-type-field">Тип зображення<select id="ai-type"></select></label>
+        <label id="ai-language-field">Мова запиту й підписів<select id="ai-language">
           <option value="uk">Українська</option><option value="en">English</option>
         </select></label>
         <button id="ai-image" class="primary">Завантажити PNG із сіткою</button>
@@ -82,11 +104,15 @@
         <details id="ai-direct"></details>
       </div>
       <div id="ai-receive">
+        <label id="ai-view-field">Огляд<select id="ai-view">
+          <option value="zones">Пропозиції зон</option><option value="texts">Пропозиції текстів</option>
+        </select></label>
         <label>Відповідь AI<textarea id="ai-raw" rows="4" spellcheck="false" placeholder="Вставте JSON із чату"></textarea></label>
         <button id="ai-import" class="primary">Перевірити JSON</button>
         <label class="btn">З файлу<input type="file" id="ai-file" accept=".json,application/json"></label>
         <div id="ai-preview"></div>
-        <p class="ai-note">До проєкту й експорту потрапляють лише підтверджені зони. Решту збережіть у чернетку JSON до зміни карти або закриття вкладки.</p>
+        <div id="ai-texts-review"></div>
+        <p class="ai-note" id="ai-receive-note"></p>
       </div>
       <p id="ai-status" role="status"></p>`;
     panel.prepend(block);
@@ -101,6 +127,7 @@
       get('receive').hidden = value !== 'response';
       for (const key of ['request', 'response']) get(key).setAttribute('aria-pressed', key === value);
       CE.reviewTool.controls(state, get('preview'));
+      CE.textsTool.controls(state, get('texts-review'));
       CE.app.redraw();
     }
     get('request').onclick = () => step('request');
@@ -108,13 +135,43 @@
     for (const [value, names] of Object.entries(exchange.types)) get('type').add(new Option(names[0], value));
     get('type').value = ai.type;
     get('language').value = ai.language;
+    get('task').value = ai.task;
+    get('scope').value = ai.scope;
+    // Descriptions take their language from the map. Zones keep their own choice.
+    get('type-field').hidden = get('language-field').hidden = writing;
+    get('scope-field').hidden = get('sent').hidden = !writing;
+    get('view-field').hidden = !(ai.data && ai.texts);
+    get('view').value = ai.task;
+    get('receive-note').textContent = writing
+      ? 'До проєкту потрапляють лише тексти, які ви додали кнопкою. Кожне поле додається окремо.'
+      : 'До проєкту й експорту потрапляють лише підтверджені зони. Решту збережіть у чернетку JSON до зміни карти або закриття вкладки.';
+    let ids = [];
     function update() {
       ai.type = get('type').value;
       ai.language = get('language').value;
-      prompt.value = exchange.prompt(ai.type, ai.language, ai.id);
+      ai.scope = get('scope').value;
+      if (writing) {
+        ids = texts.pick(state.project, ai.scope);
+        prompt.value = texts.prompt({ project: state.project, imageId: ai.id, ids });
+        get('sent').textContent = 'У запиті — зон: ' + ids.length + '. Також PNG карти із сіткою.'
+          + (state.project.zones.length > texts.MAX_ZONES && ai.scope === 'all' ? ' Надсилаються перші ' + texts.MAX_ZONES + ' зон.' : '');
+      } else {
+        prompt.value = exchange.prompt(ai.type, ai.language, ai.id);
+      }
       status.textContent = '';
     }
     get('type').onchange = get('language').onchange = update;
+    // The consent text names the number of zones, so build the panel again.
+    get('scope').onchange = () => {
+      ai.scope = get('scope').value;
+      CE.app.notify();
+    };
+    get('task').onchange = get('view').onchange = event => {
+      ai.task = event.target.value;
+      CE.reviewTool.cancel(state);
+      CE.app.notify();
+      CE.app.redraw();
+    };
     update();
     get('copy').onclick = async () => {
       try {
@@ -140,6 +197,14 @@
     CE.direct.controls(state, get('direct'), {
       image: () => grid(state.image).toDataURL('image/png'),
       prompt: () => prompt.value,
+      schema: writing ? { name: 'map_texts', schema: texts.schema } : undefined,
+      // The consent names exactly what the request holds.
+      consent: writing
+        ? (name, host) => 'Після натискання кнопки PNG карти із сіткою та запит вище буде надіслано до ' + name
+          + ' (' + host + '). У запиті є ID, назви, детальні описи й положення зон: ' + ids.length
+          + '. Маршрути, масштаб, загальний опис і записи не надсилаються. Запит може бути платним.'
+        : (name, host) => 'Після натискання кнопки PNG карти із сіткою та запит вище буде надіслано до ' + name
+          + ' (' + host + '). Ваші зони, підписи й маршрути не надсилаються. Запит може бути платним.',
     });
 
     let revision = 0;
