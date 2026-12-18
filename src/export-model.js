@@ -46,8 +46,6 @@
 
       map_description: mapDescriptionPath(audioDir),
       mapDescriptionText: audio.mapDescriptionText,
-      // Simple CamIO picks the narration voice by this tag.
-      lang: (projects || global.CamioEditor.project).language(audio),
       blipsound: audio.blipsound,
       welcome_message: audio.welcomeMessage,
       goodbye_message: audio.goodbyeMessage,
@@ -73,6 +71,11 @@
 
       navigation: project.graph,
     };
+
+    // Simple CamIO picks the narration voice by this tag. Without it the map is
+    // Ukrainian, so Ukrainian maps keep exactly the JSON they had before.
+    const lang = (projects || global.CamioEditor.project).language(audio);
+    if (lang !== 'uk-UA') model.lang = lang;
 
     // Validate all seven required fields are present and non-empty before export.
     // JSON.stringify drops undefined-valued keys, so a missing field would cause
