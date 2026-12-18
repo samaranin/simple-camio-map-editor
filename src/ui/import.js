@@ -104,7 +104,8 @@
     // Carry the original document settings for subsequent export only.
     project.audio.web = { metadata, options };
     // The overview and the language become project fields that a person edits.
-    Object.assign(project.audio, CE.project.fromMetadata(metadata));
+    // The tag is always written: it also marks the import as done.
+    Object.assign(project.audio, { lang: CE.project.DEFAULT_LANGUAGE }, CE.project.fromMetadata(metadata));
     return project;
   }
 

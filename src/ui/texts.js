@@ -40,10 +40,10 @@
         const now = key === 'overview' ? state.project.audio.mapDescriptionText || '' : zone?.[key] || '';
         const block = document.createElement('fieldset');
         block.innerHTML = `<legend></legend><p class="ai-now"></p>
-          <label>Пропозиція<textarea rows="3"></textarea></label><button class="primary"></button>`;
+          <label>Пропозиція${key === 'label' ? '<input>' : '<textarea rows="3"></textarea>'}</label><button class="primary"></button>`;
         block.querySelector('legend').textContent = { overview: 'Загальний опис', label: 'Назва', description: 'Детальний опис' }[key];
         block.querySelector('.ai-now').textContent = 'Зараз: ' + (now.trim() || 'порожньо');
-        const field = block.querySelector('textarea'), button = block.querySelector('button');
+        const field = block.querySelector('input, textarea'), button = block.querySelector('button');
         field.id = 'ai-text-' + key;
         field.maxLength = key === 'label' ? 160 : 2000;
         field.value = item[key];

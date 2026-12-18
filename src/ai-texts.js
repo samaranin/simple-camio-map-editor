@@ -37,6 +37,7 @@
       'Назву людина чує, коли торкається зони. Детальний опис звучить після подвійного дотику: що це за місце і що поруч.',
       'Запропонуй загальний опис карти до ' + ask.overview + ' символів: що на ній зображено і як розташовані головні частини.',
       'Не вигадуй маршрутів, порад із безпеки чи фактів, яких не видно на карті. Якщо не впевнений, залиш порожній рядок.',
+      'Щоб залишити наявний текст без змін, теж поверни порожній рядок.',
       'Не змінюй id і не додавай зон. Точка point — місце всередині зони, від 0 до 1, початок угорі ліворуч. Крок сітки 0.1.',
       'Поверни лише JSON за зразком. Збережи version, kind та imageId без змін. Заміни приклад.',
     ] : [
@@ -47,6 +48,7 @@
       'A person hears the name when touching the zone. The details play after a double tap: what the place is and what is near.',
       'Suggest a map overview up to ' + ask.overview + ' characters: what the map shows and where its main parts are.',
       'Do not invent routes, safety advice or facts that the map does not show. If you are not sure, return an empty string.',
+      'To keep an existing text unchanged, also return an empty string.',
       'Do not change an id or add zones. A point is a place inside the zone, 0 to 1, origin top left. Grid spacing is 0.1.',
       'Return only JSON as below. Copy version, kind and imageId exactly. Replace the example.',
     ];
@@ -90,12 +92,21 @@
     zones: { type: 'array', items: object({ id: { type: 'string' }, label: { type: 'string' }, description: { type: 'string' } }) },
   });
 
-  /** Review data: the overview first, then zones with at least one proposal. */
-  function start(reply) {
+  /**
+   * Review data: the overview first, then zones with at least one proposal.
+   * A proposal equal to the current text is no proposal.
+   */
+  function start(reply, project) {
+    const same = (value, now) => !value || value === (now || '').trim();
     const items = [];
-    if (reply.overview) items.push({ target: 'overview', overview: reply.overview, accepted: {} });
+    if (!same(reply.overview, project.audio.mapDescriptionText)) {
+      items.push({ target: 'overview', overview: reply.overview, accepted: {} });
+    }
     for (const { id, label, description } of reply.zones) {
-      if (label || description) items.push({ target: id, label, description, accepted: {} });
+      const zone = project.zones.find(z => z.id === id);
+      const item = { target: id, label: same(label, zone?.label) ? '' : label,
+        description: same(description, zone?.description) ? '' : description, accepted: {} };
+      if (item.label || item.description) items.push(item);
     }
     return { imageId: reply.imageId, items };
   }
@@ -125,13 +136,15 @@
     if (item.accepted[field]) throw new Error('Цей текст уже додано.');
     const value = (item[field] || '').trim();
     if (!value) throw new Error('Текст порожній. Напишіть його або пропустіть.');
-    if (!projects.isText(value)) throw new Error('Текст перевищує 4096 символів.');
+    // A name is one line, as in the zone list.
+    const text = field === 'label' ? value.replace(/\s+/g, ' ') : value;
+    if (!projects.isText(text)) throw new Error('Текст перевищує 4096 символів.');
     const next = update(data, index, { accepted: { ...item.accepted, [field]: true } });
-    if (field === 'overview') return { overview: value, data: next };
+    if (field === 'overview') return { overview: text, data: next };
     const at = project.zones.findIndex(z => z.id === item.target);
     if (item.gone || at < 0) throw new Error('Зону видалено. Цей текст не можна додати.');
     const zones = project.zones.slice();
-    zones[at] = { ...zones[at], [field]: value };
+    zones[at] = { ...zones[at], [field]: text };
     return { zones, data: next };
   }
 

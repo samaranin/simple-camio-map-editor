@@ -74,7 +74,7 @@ test('parse rejects the whole reply for a bad, unknown or repeated entry', () =>
 test('start keeps only real proposals, and accept changes exactly one field', () => {
   const p = project();
   const before = JSON.stringify(p);
-  const data = texts.start(parse(reply()));
+  const data = texts.start(parse(reply()), project());
   assert.deepEqual(data.items.map(item => item.target), ['overview', 'zone-1']);
   const frozen = JSON.stringify(data);
 
@@ -98,7 +98,7 @@ test('start keeps only real proposals, and accept changes exactly one field', ()
 
 test('an edited proposal is accepted as edited, and an empty one is refused', () => {
   const p = project();
-  let data = texts.start(parse(reply()));
+  let data = texts.start(parse(reply()), project());
   data = texts.update(data, 1, { description: '  Нові двері.  ' });
   assert.equal(texts.accept(p, data, 1, 'description').zones[0].description, 'Нові двері.');
   assert.throws(() => texts.accept(p, texts.update(data, 1, { label: ' ' }), 1, 'label'), /порожн/);
@@ -106,7 +106,7 @@ test('an edited proposal is accepted as edited, and an empty one is refused', ()
 
 test('a deleted zone cannot take a text, even when its ID comes back', () => {
   const p = project();
-  const data = texts.start(parse(reply()));
+  const data = texts.start(parse(reply()), project());
   const without = p.zones.slice(1);
   const synced = texts.sync(data, without);
   assert.notEqual(synced, data);
@@ -121,4 +121,17 @@ test('a deleted zone cannot take a text, even when its ID comes back', () => {
 test('the schema asks for every field of the reply', () => {
   assert.deepEqual(texts.schema.required, ['version', 'kind', 'imageId', 'overview', 'zones']);
   assert.deepEqual(texts.schema.properties.zones.items.required, ['id', 'label', 'description']);
+});
+
+test('a proposal equal to the current text is no proposal', () => {
+  const p = project();
+  const data = texts.start(parse(reply({ overview: 'Старий опис', zones: [
+    { id: 'zone-1', label: 'Вхід', description: 'Двері.' }, { id: 'zone-2', label: 'Каса "А"\nнова', description: 'Ліворуч' }] })), p);
+  assert.deepEqual(data.items.map(item => [item.target, item.label, item.description]), [['zone-1', '', 'Двері.']]);
+});
+
+test('a name is accepted as one line', () => {
+  const p = project();
+  const data = texts.start(parse(reply({ zones: [{ id: 'zone-1', label: 'Головний\n вхід', description: '' }] })), p);
+  assert.equal(texts.accept(p, data, 1, 'label').zones[0].label, 'Головний вхід');
 });

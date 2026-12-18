@@ -321,3 +321,27 @@ test('overview and language come from the package, are edited, undone and export
   expect(again.mapDescriptionText).toBe('');
   expect(again.lang).toBe('en-US');
 });
+
+test('a cleared overview of a package without a language tag stays cleared', async ({ page }) => {
+  await open(page);
+  const entries = await files(page);
+  const data = JSON.parse(entries[0][1]);
+  data.metadata = { title: 'Поверх', longDescription: 'Опис із пакета' };
+  entries[0][1] = Buffer.from(JSON.stringify(data));
+  await page.setInputFiles('#import-map', upload('input.camio', zip(entries)));
+  await page.click('[data-mode=labels]');
+  await expect(page.locator('#map-text')).toHaveValue('Опис із пакета');
+  await page.locator('#map-text').fill('');
+  const [file] = await Promise.all([page.waitForEvent('download'), page.click('#save-project')]);
+  const saved = await readFile(await file.path());
+  await expect(page.locator('#save-status')).toContainText('збережено');
+  await page.reload();
+  await page.locator('#drafts button').first().click();
+  await page.click('[data-mode=labels]');
+  await expect(page.locator('#map-text')).toHaveValue('');
+  await page.reload();
+  await page.setInputFiles('#open-project', { name: 'saved.json', mimeType: 'application/json', buffer: saved });
+  await expect(page.locator('#zone-list input')).toHaveCount(2);
+  await page.click('[data-mode=labels]');
+  await expect(page.locator('#map-text')).toHaveValue('');
+});

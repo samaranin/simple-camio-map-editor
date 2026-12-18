@@ -33,8 +33,8 @@
   function accept(state, text) {
     const { ai } = state;
     if (exchange.decode(text)?.kind === texts.KIND) {
-      const data = texts.start(texts.parse(text, ai.id, state.project.zones.map(z => z.id)));
-      if (!data.items.length) throw new Error('AI не запропонував текстів.');
+      const data = texts.start(texts.parse(text, ai.id, state.project.zones.map(z => z.id)), state.project);
+      if (!data.items.length) throw new Error('AI не запропонував нових текстів.');
       ai.texts = data;
       ai.textIndex = 0;
       ai.task = 'texts';
@@ -67,7 +67,7 @@
     }
     CE.app.notify();
     CE.app.redraw();
-    if (state.mode === 'ai') (document.getElementById('ai-list') || document.getElementById('ai-raw')).focus({ preventScroll: true });
+    if (state.mode === 'ai') ['ai-list', 'ai-texts', 'ai-raw'].map(id => document.getElementById(id)).find(Boolean).focus({ preventScroll: true });
   }
 
   function controls(state, panel) {

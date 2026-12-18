@@ -148,8 +148,13 @@ test('bad imported language or overview is ignored, not an error', () => {
   const raw = readFixture();
   raw.audio = { ...raw.audio, web: { metadata: { lang: 'not a tag', longDescription: 42 } } };
   const p = project.deserialize(raw);
-  assert.ok(!('lang' in p.audio));
+  assert.strictEqual(p.audio.lang, 'uk-UA');
   assert.strictEqual(p.audio.mapDescriptionText, raw.audio.mapDescriptionText || '');
+  // A cleared overview stays cleared once the tag marks the migration as done.
+  const cleared = project.serialize(project.deserialize({ ...raw,
+    audio: { ...raw.audio, web: { metadata: { longDescription: 'Опис' } } } }));
+  cleared.audio.mapDescriptionText = '';
+  assert.strictEqual(project.deserialize(cleared).audio.mapDescriptionText, '');
   raw.audio.web.metadata = { longDescription: 'x'.repeat(4097) };
   assert.strictEqual(project.deserialize(raw).audio.mapDescriptionText, raw.audio.mapDescriptionText || '');
 });

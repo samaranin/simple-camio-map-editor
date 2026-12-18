@@ -404,7 +404,16 @@ test('described texts reach the project only field by field, with undo and both 
   await expect(page.locator('#ai-take-description')).toBeEnabled();
   await page.click('#redo');
 
-  // Only accepted texts reach both exports.
+  // Only accepted texts reach the native model, the project file and the package.
+  const downloads = [];
+  page.on('download', d => downloads.push(d));
+  await page.click('#export-all');
+  await expect.poll(() => downloads.length).toBe(4);
+  const modelFile = downloads.find(d => /\.json$/.test(d.suggestedFilename()) && !d.suggestedFilename().includes('project'));
+  const { model } = JSON.parse(await readFile(await modelFile.path(), 'utf8'));
+  expect(model.mapDescriptionText).toBe('Перший поверх ЦНАП.');
+  expect(model.hotspots[0]).toMatchObject({ textDescription: 'Рецепція й черга', detailText: 'Стійка праворуч від входу.' });
+  expect(model.hotspots[1].textDescription).toBe('Консультації');
   const [native] = await Promise.all([page.waitForEvent('download'), page.click('#save-project')]);
   const saved = JSON.parse(await readFile(await native.path(), 'utf8'));
   expect(saved.audio.mapDescriptionText).toBe('Перший поверх ЦНАП.');

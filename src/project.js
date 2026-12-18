@@ -100,9 +100,11 @@
     const audio = Object.assign({}, DEFAULT_AUDIO, raw.audio || {});
     // Projects saved after an import before this editor had the two fields.
     // The imported metadata fills them once. The project fields win later.
+    // The tag is always written, so the migration runs only once and a cleared
+    // overview does not come back.
     if (raw.audio && raw.audio.lang === undefined && raw.audio.web?.metadata) {
       const { lang, mapDescriptionText } = fromMetadata(raw.audio.web.metadata);
-      if (lang) audio.lang = lang;
+      audio.lang = lang || DEFAULT_LANGUAGE;
       if (mapDescriptionText && !audio.mapDescriptionText?.trim()) audio.mapDescriptionText = mapDescriptionText;
     }
     return {
