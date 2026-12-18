@@ -109,3 +109,72 @@ test('a draft keeps corrections, drops decisions and opens again', () => {
   assert.deepEqual(ai.parse(JSON.stringify(saved), 'x'), saved);
   assert.throws(() => review.draft(reply(suggest(' ')), image), /№1/);
 });
+
+// Area runs: a non-square map and an area away from every edge.
+const wide = { width: 200, height: 120 };
+const area = [40,20,140,100];
+const wideMap = (...zones) => ({ ...projects.create({ name: 'map', width: 200, height: 120 }), zones });
+const areaReply = (...suggestions) => ai.place({ version: 2, imageId: 'x@40,20,140,100', suggestions }, 'x', area, wide);
+const item = (label, seed, extra) => ({ label, description: '', seed, ...extra });
+
+test('an area run replaces only untouched pending suggestions inside the area', () => {
+  const inside = [0.5,0.5], outside = [0.1,0.1];
+  let data = review.start({ version: 2, imageId: 'x', suggestions: [
+    item('Стара всередині', inside), item('Зовні', outside), item('Виправлена', inside),
+    item('Відхилена', inside), item('Прийнята', inside),
+  ] });
+  data = review.update(data, 2, { label: 'Виправлена людиною' });
+  data = review.update(data, 3, { status: 'rejected' });
+  const project = wideMap();
+  data = review.accept({ ...project, zones: [] }, review.update(data, 4, { region: { polygon: box(60,30,80,50), rings: [], source: 'hand' } }), 4).data;
+  const before = JSON.stringify(data);
+  const merged = review.merge(data, areaReply(item('Нова', [0.5,0.5])), area, wide);
+  assert.equal(JSON.stringify(data), before);
+  assert.deepEqual(merged.suggestions.map(s => s.label), ['Зовні', 'Виправлена людиною', 'Відхилена', 'Прийнята', 'Нова']);
+  assert.deepEqual(merged.own, data.own);
+  assert.equal(merged.imageId, 'x');
+  assert.equal(review.merge(null, areaReply(item('Перша', [0,0])), area, wide).suggestions.length, 1);
+});
+
+test('a second run on the same area leaves nothing of the first, corners included', () => {
+  const corners = [[0,0],[1,0],[1,1],[0,1]].map((seed, i) => item('Кут ' + i, seed));
+  const first = review.merge(null, areaReply(...corners), area, wide);
+  const second = review.merge(first, areaReply(item('Друга', [0.5,0.5])), area, wide);
+  assert.deepEqual(second.suggestions.map(s => s.label), ['Друга']);
+});
+
+test('a merge over 300 suggestions is refused', () => {
+  const many = n => Array.from({ length: n }, () => item('Зона', [0,0]));
+  const full = review.merge(null, areaReply(...many(250)), area, wide);
+  const outside = review.start({ version: 2, imageId: 'x', suggestions: many(250).map(s => ({ ...s, seed: [0.01,0.01] })) });
+  assert.equal(review.merge(full, areaReply(...many(100)), area, wide).suggestions.length, 100);
+  assert.throws(() => review.merge(outside, areaReply(...many(51)), area, wide), /300/);
+});
+
+test('a merged draft opens again as a whole-map draft without review marks', () => {
+  const merged = review.merge(null, areaReply(item('Смуга', [0.5,0], { line: [[0,0],[1,0]], width: 0.1 })), area, wide);
+  const { reply: saved } = review.draft(review.update(merged, 0, { label: 'Смуга 1' }), wide);
+  assert.equal(saved.imageId, 'x');
+  assert.equal(JSON.stringify(saved).includes('touched'), false);
+  assert.deepEqual(ai.parse(JSON.stringify(saved), 'x'), saved);
+});
+
+test('accepting the contours that AI sent for an area keeps every pixel outside it', () => {
+  const project = wideMap(
+    { id: 'zone-1', label: 'Ліворуч', color: [1,2,3], polygon: box(0,0,60,120) },
+    { id: 'zone-2', label: 'Праворуч', color: [4,5,6], polygon: box(120,0,200,120) });
+  const data = review.merge(null, areaReply(
+    item('Уся область', [0.5,0.5], { contour: [[0,0],[1,0],[1,1],[0,1]] }),
+    item('Край', [0.5,1], { line: [[0,1],[1,1]], width: 0.3 })), area, wide);
+  const before = JSON.stringify(project);
+  const result = acceptAll(project, data, [0, 1]).project;
+  assert.equal(JSON.stringify(project), before);
+  const [old, next] = [project, result].map(p => rasterize(p).data);
+  let changed = 0;
+  for (let y = 0; y < 120; y++) for (let x = 0; x < 200; x++) {
+    const i = 4 * (y * 200 + x), same = old.slice(i, i + 4).join() === next.slice(i, i + 4).join();
+    if (x >= 40 && x < 140 && y >= 20 && y < 100) changed += !same;
+    else assert.ok(same, 'pixel ' + x + ',' + y);
+  }
+  assert.ok(changed > 0);
+});

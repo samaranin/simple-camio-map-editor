@@ -458,3 +458,57 @@ test('a text reply for an unknown zone is refused whole, and zone suggestions st
   await expect(page.locator('#ai-list')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+const pngSize = (page, data) => page.evaluate(async src => {
+  const img = new Image();
+  img.src = src;
+  await img.decode();
+  return [img.width, img.height];
+}, data);
+
+test('an area reply lands in its own area, replaces only untouched suggestions there, and undoes', async ({ page }) => {
+  const errors = await open(page);
+  await loadImage(page);
+  await drawPolygon(page, [[300,250],[500,250],[500,350]]);
+  const before = await page.evaluate(() => JSON.stringify(CamioEditor.app.state.project));
+  expect(JSON.parse(before).zones).toHaveLength(1);
+  const whole = await start(page);
+  await page.selectOption('#ai-task', 'texts');
+  await expect(page.locator('#ai-area-field')).toBeHidden();
+  await page.selectOption('#ai-task', 'zones');
+  whole.suggestions = [{ label: 'Зовні', description: '', seed: [0.02,0.02] }, { label: 'Стара в центрі', description: '', seed: [0.5,0.5] }];
+  await page.click('#ai-response');
+  await page.fill('#ai-raw', JSON.stringify(whole));
+  await page.click('#ai-import');
+  await page.click('#ai-request');
+  await expect(page.locator('#ai-whole')).toBeHidden();
+  for (let i = 0; i < 3; i++) await page.click('#zoom-in');
+  await page.click('#ai-area');
+  const area = await page.evaluate(() => CamioEditor.app.state.ai.area);
+  const [x0, y0, x1, y1] = area, w = x1 - x0, h = y1 - y0;
+  expect(x0 > 0 && y0 > 0 && x1 < 800 && y1 < 600).toBe(true);
+  await expect(page.locator('#ai-area-text')).toContainText(w + ' × ' + h);
+  const reply = JSON.parse((await page.inputValue('#ai-prompt')).split('\n').at(-1));
+  expect(reply.imageId).toBe(whole.imageId + '@' + area.join(','));
+  const png = await download(page, '#ai-image');
+  expect(await pngSize(page, 'data:image/png;base64,' + png.toString('base64'))).toEqual([w * 2, h * 2]);
+
+  // The person goes back to the whole map before the reply arrives.
+  await page.click('#ai-whole');
+  await expect(page.locator('#ai-prompt')).toHaveValue(new RegExp('"imageId":"' + whole.imageId + '"'));
+  reply.suggestions = [{ label: 'Нова', description: '', seed: [0.5,0.5], contour: [[0.25,0.25],[0.75,0.25],[0.75,0.75],[0.25,0.75]] }];
+  await page.click('#ai-response');
+  await page.fill('#ai-raw', JSON.stringify(reply));
+  await page.click('#ai-import');
+  await expect(page.locator('#ai-status')).toContainText('Нових пропозицій в області — 1');
+  await expect(page.locator('#ai-label')).toHaveValue('Нова');
+  expect(await page.evaluate(() => JSON.stringify(CamioEditor.app.state.project))).toEqual(before);
+  const labels = () => page.locator('#ai-list option').allTextContents();
+  expect(await labels()).toEqual(['○ 1. Зовні — на перевірці', '○ 2. Нова — на перевірці']);
+  expect(await page.evaluate(() => CamioEditor.app.state.draft.region.polygon)).toEqual(
+    [[x0 + w / 4, y0 + h / 4], [x0 + 3 * w / 4, y0 + h / 4], [x0 + 3 * w / 4, y0 + 3 * h / 4], [x0 + w / 4, y0 + 3 * h / 4]]
+      .map(p => p.map(v => Math.round(v * 100) / 100)));
+  await page.click('#undo');
+  expect(await labels()).toEqual(['○ 1. Зовні — на перевірці', '○ 2. Стара в центрі — на перевірці']);
+  expect(errors).toEqual([]);
+});

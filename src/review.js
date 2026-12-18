@@ -15,14 +15,30 @@
 
   // Review data is never mutated. The undo history keeps references to it and
   // compares them by identity, so every change has to produce a new object.
+  // A touched suggestion survives a later run on its area.
   function update(data, index, change) {
     const suggestions = data.suggestions.slice();
-    suggestions[index] = { ...suggestions[index], ...change };
+    suggestions[index] = { ...suggestions[index], ...change, touched: true };
     return { ...data, suggestions };
   }
 
   // Zones accepted from an earlier reply still take part in the size order.
   const start = (reply, previous) => ({ ...reply, own: previous?.own || [] });
+
+  /**
+   * Add a reply for one area, already in whole-map coordinates. It replaces
+   * the pending suggestions inside the area that nobody has changed.
+   */
+  function merge(data, reply, [x0, y0, x1, y1], { width, height }) {
+    const inside = ([x, y]) => x >= x0 / width && x <= x1 / width && y >= y0 / height && y <= y1 / height;
+    // Every decision goes through update, so touched covers it too.
+    const kept = (data?.suggestions || []).filter(item => item.touched || !inside(item.seed));
+    const suggestions = kept.concat(reply.suggestions);
+    if (suggestions.length > exchange.maxSuggestions) {
+      throw new Error('У чернетці буде понад ' + exchange.maxSuggestions + ' пропозицій. Виберіть меншу область.');
+    }
+    return { ...start(reply, data), suggestions };
+  }
 
   // Follow deleted zones before their ID and color can go to another zone.
   function sync(data, zones) {
@@ -165,7 +181,7 @@
     return { skipped, reply: { version: 2, imageId: data.imageId, suggestions } };
   }
 
-  const api = { names, statusOf, start, update, sync, outline, area, coverage, place, check, accept, draft };
+  const api = { names, statusOf, start, update, merge, sync, outline, area, coverage, place, check, accept, draft };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else global.CamioEditor.review = api;
 })(globalThis);

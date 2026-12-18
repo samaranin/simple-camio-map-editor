@@ -56,6 +56,15 @@
       ctx.setLineDash([]);
     }
     if (state.mode === 'ai') global.CamioEditor.reviewTool.draw(ctx, state, scale);
+    const area = state.mode === 'ai' && state.ai?.task !== 'texts' && state.ai?.area;
+    if (area) {
+      const [x0, y0, x1, y1] = area;
+      ctx.lineWidth = 2 / scale;
+      ctx.setLineDash([8 / scale, 5 / scale]);
+      ctx.strokeStyle = '#0069c9';
+      ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+      ctx.setLineDash([]);
+    }
     if (state.draft && state.draft.polygon) {
       drawPolygon(ctx, state.draft.polygon, { stroke: '#18181b' });
     }
