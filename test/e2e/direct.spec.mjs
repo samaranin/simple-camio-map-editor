@@ -153,6 +153,30 @@ test('a late reply never reaches another map', async ({ page }) => {
   expect(await page.evaluate(() => CamioEditor.app.state.ai.data)).toBeFalsy();
 });
 
+test('a Claude request passes the page policy and enters the same review', async ({ page }) => {
+  const errors = await open(page);
+  await page.click('#demo');
+  const imageId = await start(page);
+  await page.selectOption('#ai-provider', 'claude');
+  await expect(page.locator('#ai-consent')).toContainText('api.anthropic.com');
+  await expect(page.locator('#ai-consent')).toContainText('не навчає');
+  await expect(page.locator('#ai-model')).toHaveValue('claude-opus-5-5');
+  const text = JSON.stringify({ version: 2, imageId, suggestions });
+  const calls = await api(page, 'https://api.anthropic.com/**', () => [200,
+    { type: 'message', stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: '' }, { type: 'text', text }] }]);
+  await page.fill('#ai-key', KEY);
+  await page.click('#ai-send');
+  await expect(page.locator('#ai-label')).toHaveValue('Кімната');
+  expect(calls).toHaveLength(1);
+  expect(await calls[0].headerValue('x-api-key')).toBe(KEY);
+  expect(await calls[0].headerValue('anthropic-dangerous-direct-browser-access')).toBe('true');
+  const body = calls[0].postData();
+  expect(body).toContain(imageId);
+  expect(body).not.toMatch(/Рецепція|Паспортні|SECRET/);
+  expect(JSON.parse(body).messages[0].content[0].source.media_type).toBe('image/png');
+  expect(errors).toEqual([]);
+});
+
 test('page scripts cannot send requests to any other address', async ({ page }) => {
   await open(page);
   let reached = false;
