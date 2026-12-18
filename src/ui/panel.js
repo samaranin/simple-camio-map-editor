@@ -35,6 +35,8 @@
 
     if (state.mode === 'region') CE.regionTool.controls(state, panel);
 
+    if (state.mode === 'labels') panel.querySelector('h2').before(mapBlock(state));
+
     if (state.mode === 'calibrate') {
       const current = state.project.calibration;
       const block = document.createElement('div');
@@ -202,6 +204,37 @@
     // export gate in ui/export.js, which runs it once and names the zone in the
     // dialog that refuses the export.
     renderFindings(state);
+  }
+
+  // Texts for the whole map: the overview that Simple CamIO speaks when a hand
+  // appears, and the language that selects its voice.
+  function mapBlock(state) {
+    const { audio } = state.project;
+    const block = document.createElement('section');
+    block.id = 'map-texts';
+    block.innerHTML = `
+      <h2>Карта</h2>
+      <label>Загальний опис<textarea id="map-text" rows="3" maxlength="4096"
+        placeholder="Звучить, коли рука з’являється над картою"></textarea></label>
+      <label>Мова озвучення<select id="map-lang"></select></label>`;
+    const text = block.querySelector('#map-text'), lang = block.querySelector('#map-lang');
+    text.value = audio.mapDescriptionText || '';
+    text.oninput = () => {
+      // As for zone descriptions: no rebuild, so the cursor stays in place.
+      audio.mapDescriptionText = text.value;
+      CE.app.record(text);
+    };
+    const current = CE.project.language(audio);
+    const options = [['uk-UA', 'Українська'], ['en-US', 'English']];
+    // Keep a tag from an imported package, so saving does not change it.
+    if (!options.some(([value]) => value === current)) options.push([current, current]);
+    for (const [value, name] of options) lang.add(new Option(name, value));
+    lang.value = current;
+    lang.onchange = () => {
+      audio.lang = lang.value;
+      CE.app.record();
+    };
+    return block;
   }
 
   function wireActions(state) {

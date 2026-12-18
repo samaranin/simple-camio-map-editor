@@ -28,6 +28,8 @@
     return `${audioDir}/tts/map_description.wav`;
   }
 
+  const projects = typeof require === 'function' ? require('./project.js') : null;
+
   function toModel(project, { rasterPath, templatePath, audioDir }) {
     if (!project.calibration || !project.calibration.pixelsPerCm) {
       throw new Error('cannot export: the project has no calibration');
@@ -69,6 +71,11 @@
 
       navigation: project.graph,
     };
+
+    // Simple CamIO picks the narration voice by this tag. Without it the map is
+    // Ukrainian, so Ukrainian maps keep exactly the JSON they had before.
+    const lang = (projects || global.CamioEditor.project).language(audio);
+    if (lang !== 'uk-UA') model.lang = lang;
 
     // Validate all seven required fields are present and non-empty before export.
     // JSON.stringify drops undefined-valued keys, so a missing field would cause

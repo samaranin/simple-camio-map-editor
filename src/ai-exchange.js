@@ -50,15 +50,19 @@
     return instructions.join('\n') + '\n' + JSON.stringify(example);
   }
 
-  function parse(raw, imageId) {
+  /** Size limit, an optional code fence, then JSON. Shared by every reply kind. */
+  function decode(raw) {
     if (raw.length > maxBytes || new TextEncoder().encode(raw).length > maxBytes) {
       throw new Error('Відповідь перевищує 512 КіБ.');
     }
     const text = raw.trim();
     const fenced = text.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
-    let data;
-    try { data = JSON.parse(fenced ? fenced[1] : text); }
+    try { return JSON.parse(fenced ? fenced[1] : text); }
     catch { throw new Error('Вставте коректний JSON без пояснень.'); }
+  }
+
+  function parse(raw, imageId) {
+    const data = decode(raw);
     if (data?.version !== 1 && data?.version !== 2) throw new Error('Потрібна версія 1 або 2 формату AI.');
     if (data.imageId !== imageId) throw new Error('Перевірте imageId. Відповідь не відповідає цій карті.');
     if (!Array.isArray(data.suggestions) || data.suggestions.length > 100) {
@@ -134,7 +138,7 @@
     return [Math.min(width - 1, Math.floor(x * width)), Math.min(height - 1, Math.floor(y * height))];
   }
 
-  const api = { types, maxBytes, reference, prompt, parse, pixel, shape };
+  const api = { types, maxBytes, reference, prompt, decode, parse, pixel, shape };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else global.CamioEditor.aiExchange = api;
 })(globalThis);

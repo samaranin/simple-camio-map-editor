@@ -121,7 +121,7 @@ test('SIM import keeps recordings and descriptions through project and draft rec
   await page.setInputFiles('#open-project', upload('school_bundle.zip', outer));
   await page.click('[data-mode=labels]');
   await page.locator('summary').first().click();
-  const description = page.locator('textarea').first();
+  const description = page.locator('#zone-list textarea').first();
   await expect(description).toHaveValue('Вхід');
   await description.fill('Новий опис');
   await page.locator('#zone-list input').first().fill('Перший зал');
@@ -188,7 +188,7 @@ test('Web package round trip preserves shared recordings, titles, holes and edit
   await page.setInputFiles('#import-map', upload('input.camio', zip(await files(page))));
   await page.click('[data-mode=labels]');
   await page.locator('summary').first().click();
-  await page.locator('textarea').first().fill('Новий вхід');
+  await page.locator('#zone-list textarea').first().fill('Новий вхід');
   await page.locator('#zone-list input').last().fill('Інша зала');
   const exported = await webDownload(page);
   await page.reload();
@@ -241,7 +241,7 @@ test('native demo exports Web CamIO with text and audio, rejecting a corrupt rep
   await open(page);
   await page.click('#demo');
   await page.locator('summary').first().click();
-  await page.locator('textarea').first().fill('Пояснення');
+  await page.locator('#zone-list textarea').first().fill('Пояснення');
   await changeRecording(page, 'Додати запис', clip());
   await expect(page.locator('audio')).toHaveCount(1);
   const messages = [];
@@ -253,7 +253,7 @@ test('native demo exports Web CamIO with text and audio, rejecting a corrupt rep
   await page.setInputFiles('#open-project', upload('demo.camio', buffer));
   await expect(page.locator('#zone-list input')).toHaveCount(4);
   await page.click('[data-mode=labels]');
-  await expect(page.locator('textarea').first()).toHaveValue('Пояснення');
+  await expect(page.locator('#zone-list textarea').first()).toHaveValue('Пояснення');
   await expect(page.locator('audio')).toHaveAttribute('src', 'data:audio/wav;base64,' + clip().toString('base64'));
 });
 
@@ -276,4 +276,72 @@ test('Web export refuses a hidden zone or blank title before download', async ({
   await page.click('#export-web');
   await expect(page.locator('#format-status')).toContainText('відсутній');
   expect(downloads).toEqual([]);
+});
+
+test('overview and language come from the package, are edited, undone and exported', async ({ page }) => {
+  await open(page);
+  const entries = await files(page);
+  const data = JSON.parse(entries[0][1]);
+  data.metadata = { title: 'Поверх', lang: 'fr-FR', longDescription: 'Опис із пакета',
+    shortDescription: 'Коротко', creationDate: '2020-01-02' };
+  entries[0][1] = Buffer.from(JSON.stringify(data));
+  await page.setInputFiles('#import-map', upload('input.camio', zip(entries)));
+  await page.click('[data-mode=labels]');
+  await expect(page.locator('#map-text')).toHaveValue('Опис із пакета');
+  await expect(page.locator('#map-lang')).toHaveValue('fr-FR');
+  await page.locator('#map-text').fill('Новий опис');
+  await page.selectOption('#map-lang', 'en-US');
+  await page.click('#undo');
+  await expect(page.locator('#map-lang')).toHaveValue('fr-FR');
+  await expect(page.locator('#map-text')).toHaveValue('Новий опис');
+  await page.click('#undo');
+  await expect(page.locator('#map-text')).toHaveValue('Опис із пакета');
+  // Undo restores the two texts and keeps the recordings.
+  expect(await page.evaluate(() => CamioEditor.app.state.project.audio.recordings.length)).toBe(1);
+  await page.click('#redo');
+  await expect(page.locator('#map-text')).toHaveValue('Новий опис');
+  const exported = await webDownload(page);
+  await page.reload();
+  await page.setInputFiles('#import-map', upload('output.camio', exported));
+  await expect(page.locator('#zone-list input')).toHaveCount(2);
+  const audio = await page.evaluate(() => CamioEditor.app.state.project.audio);
+  expect(audio.mapDescriptionText).toBe('Новий опис');
+  expect(audio.lang).toBe('fr-FR');
+  expect(audio.web.metadata.shortDescription).toBe('Коротко');
+  expect(audio.web.metadata.creationDate).toBe('2020-01-02');
+  // An emptied overview is exported empty, not taken back from the package.
+  await page.click('[data-mode=labels]');
+  await page.locator('#map-text').fill('');
+  await page.selectOption('#map-lang', 'en-US');
+  const cleared = await webDownload(page);
+  await page.reload();
+  await page.setInputFiles('#import-map', upload('cleared.camio', cleared));
+  await expect(page.locator('#zone-list input')).toHaveCount(2);
+  const again = await page.evaluate(() => CamioEditor.app.state.project.audio);
+  expect(again.mapDescriptionText).toBe('');
+  expect(again.lang).toBe('en-US');
+});
+
+test('a cleared overview of a package without a language tag stays cleared', async ({ page }) => {
+  await open(page);
+  const entries = await files(page);
+  const data = JSON.parse(entries[0][1]);
+  data.metadata = { title: 'Поверх', longDescription: 'Опис із пакета' };
+  entries[0][1] = Buffer.from(JSON.stringify(data));
+  await page.setInputFiles('#import-map', upload('input.camio', zip(entries)));
+  await page.click('[data-mode=labels]');
+  await expect(page.locator('#map-text')).toHaveValue('Опис із пакета');
+  await page.locator('#map-text').fill('');
+  const [file] = await Promise.all([page.waitForEvent('download'), page.click('#save-project')]);
+  const saved = await readFile(await file.path());
+  await expect(page.locator('#save-status')).toContainText('збережено');
+  await page.reload();
+  await page.locator('#drafts button').first().click();
+  await page.click('[data-mode=labels]');
+  await expect(page.locator('#map-text')).toHaveValue('');
+  await page.reload();
+  await page.setInputFiles('#open-project', { name: 'saved.json', mimeType: 'application/json', buffer: saved });
+  await expect(page.locator('#zone-list input')).toHaveCount(2);
+  await page.click('[data-mode=labels]');
+  await expect(page.locator('#map-text')).toHaveValue('');
 });

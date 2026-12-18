@@ -26,7 +26,7 @@
 
   function controls(state, host) {
     const ai = state.ai, items = ai.data?.suggestions || [];
-    host.hidden = !items.length || ai.step !== 'response';
+    host.hidden = !items.length || ai.step !== 'response' || ai.task === 'texts';
     state.draft = state.selectedZoneId = null;
     if (host.hidden) return;
     ai.index = Math.min(ai.index, items.length - 1);
@@ -169,7 +169,9 @@
     show();
   }
 
-  const active = state => state.mode === 'ai' && state.ai?.step === 'response' && !!current(state.ai);
+  // The text review owns the panel and the selection while it is open.
+  const active = state => state.mode === 'ai' && state.ai?.step === 'response' && state.ai.task !== 'texts'
+    && !!current(state.ai);
   const drawing = state => active(state) && state.ai.tool === 'draw';
 
   // The smallest outline under the pointer, so a table wins over its room.

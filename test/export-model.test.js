@@ -168,3 +168,10 @@ test('exporting with missing rasterPath throws, naming the missing fields', () =
   assert.throws(() => exportModel.toModel(project(), paths),
                 /missing required fields.*filename/);
 });
+
+test('the model names the narration language', () => {
+  const p = project();
+  assert.ok(!('lang' in exportModel.toModel(p, PATHS).model), 'Ukrainian is the default');
+  p.audio.lang = 'en-US';
+  assert.strictEqual(exportModel.toModel(p, PATHS).model.lang, 'en-US');
+});

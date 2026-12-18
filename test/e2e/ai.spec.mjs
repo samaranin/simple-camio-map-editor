@@ -351,3 +351,110 @@ test('corrections travel through a saved draft without decisions', async ({ page
   await page.click('#undo');
   await expect(page.locator('#ai-count')).toContainText('Підтверджено — 1');
 });
+
+async function textsReply(page) {
+  await page.click('[data-mode=ai]');
+  await page.selectOption('#ai-task', 'texts');
+  const prompt = await page.inputValue('#ai-prompt');
+  return { prompt, example: JSON.parse(prompt.split('\n').at(-1)) };
+}
+
+test('described texts reach the project only field by field, with undo and both exports', async ({ page }) => {
+  const errors = await open(page);
+  await page.click('#demo');
+  const { prompt, example } = await textsReply(page);
+  await expect(page.locator('#ai-type-field')).toBeHidden();
+  await expect(page.locator('#ai-sent')).toContainText('зон: 4');
+  expect(prompt).toContain('Рецепція');
+  expect(prompt).toContain('українською');
+  expect(prompt).not.toMatch(/waypoint|pixelsPerCm/);
+  const before = await page.evaluate(() => JSON.stringify(CamioEditor.app.state.project));
+  const reply = { ...example, overview: 'Перший поверх ЦНАП.', zones: [
+    { id: 'zone-1', label: 'Рецепція й черга', description: 'Стійка ліворуч від входу.' },
+    { id: 'zone-2', label: 'Нова назва, яку не беремо', description: '' },
+  ] };
+  await page.click('#ai-response');
+  await page.fill('#ai-raw', JSON.stringify(reply));
+  await page.click('#ai-import');
+  await expect(page.locator('#ai-texts option')).toHaveCount(3);
+  await expect(page.locator('#ai-preview')).toBeHidden();
+  expect(await page.evaluate(() => JSON.stringify(CamioEditor.app.state.project))).toEqual(before);
+
+  // The overview first: nothing is there yet, so the button adds.
+  await expect(page.locator('#ai-take-overview')).toHaveText('Додати');
+  await page.click('#ai-take-overview');
+  await page.selectOption('#ai-texts', '1');
+  expect(await page.evaluate(() => CamioEditor.app.state.selectedZoneId)).toBe('zone-1');
+  await expect(page.locator('#ai-take-label')).toHaveText('Замінити');
+  await page.fill('#ai-text-description', 'Стійка праворуч від входу.');
+  await page.click('#ai-take-label');
+  await page.selectOption('#ai-texts', '1');
+  await page.click('#ai-take-description');
+  let project = await page.evaluate(() => CamioEditor.app.state.project);
+  expect(project.audio.mapDescriptionText).toBe('Перший поверх ЦНАП.');
+  expect(project.zones[0]).toMatchObject({ label: 'Рецепція й черга', description: 'Стійка праворуч від входу.' });
+  expect(project.zones[1].label).toBe('Консультації');
+
+  // One undo step per accepted field. The review follows.
+  await page.click('#undo');
+  project = await page.evaluate(() => CamioEditor.app.state.project);
+  expect(project.zones[0].description || '').toBe('');
+  expect(project.zones[0].label).toBe('Рецепція й черга');
+  await page.selectOption('#ai-texts', '1');
+  await expect(page.locator('#ai-take-description')).toBeEnabled();
+  await page.click('#redo');
+
+  // Only accepted texts reach the native model, the project file and the package.
+  const downloads = [];
+  page.on('download', d => downloads.push(d));
+  await page.click('#export-all');
+  await expect.poll(() => downloads.length).toBe(4);
+  const modelFile = downloads.find(d => /\.json$/.test(d.suggestedFilename()) && !d.suggestedFilename().includes('project'));
+  const { model } = JSON.parse(await readFile(await modelFile.path(), 'utf8'));
+  expect(model.mapDescriptionText).toBe('Перший поверх ЦНАП.');
+  expect(model.hotspots[0]).toMatchObject({ textDescription: 'Рецепція й черга', detailText: 'Стійка праворуч від входу.' });
+  expect(model.hotspots[1].textDescription).toBe('Консультації');
+  const [native] = await Promise.all([page.waitForEvent('download'), page.click('#save-project')]);
+  const saved = JSON.parse(await readFile(await native.path(), 'utf8'));
+  expect(saved.audio.mapDescriptionText).toBe('Перший поверх ЦНАП.');
+  expect(saved.zones.map(z => z.label)).toEqual(['Рецепція й черга', 'Консультації', 'Каса', 'Паспортні послуги']);
+  expect(JSON.stringify(saved)).not.toContain('Нова назва');
+  await page.click('#choose-format');
+  const [web] = await Promise.all([page.waitForEvent('download'), page.click('#export-web')]);
+  const packaged = await readFile(await web.path());
+  await page.reload();
+  await page.setInputFiles('#import-map', { name: 'out.camio', mimeType: 'application/zip', buffer: packaged });
+  await expect(page.locator('#zone-list input')).toHaveCount(4);
+  project = await page.evaluate(() => CamioEditor.app.state.project);
+  expect(project.audio.mapDescriptionText).toBe('Перший поверх ЦНАП.');
+  expect(project.zones[0]).toMatchObject({ label: 'Рецепція й черга', description: 'Стійка праворуч від входу.' });
+  expect(project.zones[1].label).toBe('Консультації');
+  expect(errors).toEqual([]);
+});
+
+test('a text reply for an unknown zone is refused whole, and zone suggestions stay reachable', async ({ page }) => {
+  const errors = await open(page);
+  await page.click('#demo');
+  const { example } = await textsReply(page);
+  await page.click('#ai-response');
+  await page.fill('#ai-raw', JSON.stringify({ ...example, zones: [{ id: 'zone-77', label: 'Ні', description: '' }] }));
+  await page.click('#ai-import');
+  await expect(page.locator('#ai-status')).toContainText('zone-77');
+  await expect(page.locator('#ai-texts')).toHaveCount(0);
+
+  // Both reviews can exist. The view select switches between them.
+  await page.fill('#ai-raw', JSON.stringify({ ...example, zones: [{ id: 'zone-3', label: 'Каса №1', description: '' }] }));
+  await page.click('#ai-import');
+  await page.click('#ai-request');
+  await page.selectOption('#ai-task', 'zones');
+  const zones = JSON.parse((await page.inputValue('#ai-prompt')).split('\n').at(-1));
+  zones.suggestions = [{ label: 'Кут', description: '', seed: [0.02, 0.02] }];
+  await page.click('#ai-response');
+  await page.fill('#ai-raw', JSON.stringify(zones));
+  await page.click('#ai-import');
+  await expect(page.locator('#ai-list option')).toHaveCount(1);
+  await page.selectOption('#ai-view', 'texts');
+  await expect(page.locator('#ai-texts option')).toHaveCount(2);
+  await expect(page.locator('#ai-list')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

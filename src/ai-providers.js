@@ -32,7 +32,8 @@
   });
 
   /** Build one request. The key goes only to a header, never to the URL. */
-  function request(id, { model, key, prompt, image }) {
+  // The task gives its own schema. Without one, the request finds zones.
+  function request(id, { model, key, prompt, image, schema: task = { name: 'map_suggestions', schema } }) {
     const { host } = providers[id];
     if (!/^[\x21-\x7e]{8,512}$/.test(key)) throw new Error('Введіть API-ключ без пробілів.');
     if (!/^[\w.-]{1,100}$/.test(model)) throw new Error('Перевірте назву моделі.');
@@ -42,7 +43,7 @@
         { type: 'input_text', text: prompt },
         { type: 'input_image', image_url: image, detail: 'high' },
       ] }],
-      text: { format: { type: 'json_schema', name: 'map_suggestions', strict: true, schema } },
+      text: { format: { type: 'json_schema', name: task.name, strict: true, schema: task.schema } },
     }] : ['/v1beta/models/' + model + ':generateContent', { 'x-goog-api-key': key }, {
       contents: [{ role: 'user', parts: [
         { text: prompt },

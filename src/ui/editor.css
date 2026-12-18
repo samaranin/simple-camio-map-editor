@@ -563,6 +563,7 @@ article {
 #ai h2 { font-size: 18px; }
 #ai p { line-height: 1.45; font-size: 14px; overflow-wrap: anywhere; }
 #ai label:not(.btn) { display: block; font-weight: 600; margin: 12px 0; }
+#ai label[hidden] { display: none; }
 #ai select, #ai textarea, #ai label > input:not([type]), #ai [type=password] {
   display: block;
   width: 100%;
@@ -583,6 +584,12 @@ article {
 #ai-direct { border-top: 1px solid #dce4ea; margin-top: 14px; padding-top: 12px; }
 #ai-direct summary { cursor: pointer; font-weight: 600; color: #07675f; }
 #ai-progress { font-weight: 600; color: #674194; }
+#ai-fields fieldset { border: 1px solid #dce4ea; border-radius: 8px; margin: 12px 0; padding: 4px 12px 12px; }
+#ai-fields legend { font-weight: 600; }
+#ai p.ai-now { color: #44505c; white-space: pre-wrap; }
+#ai-text-result { font-weight: 600; color: #674194; }
+#map-texts textarea, #map-texts select { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; }
+#map-texts label { display: block; font-weight: 600; margin: 8px 0; }
 #ai-preview { margin-top: 14px; border-top: 1px solid #dce4ea; }
 #ai-count { font-size: 13px; }
 #ai-preview button { margin: 0 4px 6px 0; }

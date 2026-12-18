@@ -160,3 +160,26 @@ test('page scripts cannot send requests to any other address', async ({ page }) 
   expect(await page.evaluate(() => fetch('https://example.com/').then(() => 'ok', () => 'blocked'))).toBe('blocked');
   expect(reached).toBe(false);
 });
+
+test('a direct text request names the sent zone data and holds no route, scale or recording', async ({ page }) => {
+  const errors = await open(page);
+  await page.click('#demo');
+  await page.click('[data-mode=ai]');
+  await page.selectOption('#ai-task', 'texts');
+  await page.selectOption('#ai-scope', 'all');
+  await page.click('#ai-direct summary');
+  const imageId = JSON.parse((await page.inputValue('#ai-prompt')).split('\n').at(-1)).imageId;
+  const reply = { version: 1, kind: 'descriptions', imageId, overview: 'Огляд.', zones: [] };
+  const calls = await api(page, OPENAI, () => [200, openai(JSON.stringify(reply))]);
+  await expect(page.locator('#ai-consent')).toContainText('ID, назви, детальні описи й положення зон: 4');
+  await page.fill('#ai-key', KEY);
+  await page.click('#ai-send');
+  await expect(page.locator('#ai-texts option')).toHaveCount(1);
+  const body = JSON.parse(calls[0].postData());
+  expect(body.text.format.name).toBe('map_texts');
+  expect(body.text.format.schema.required).toContain('kind');
+  const sent = JSON.stringify(body);
+  expect(sent).toContain('Паспортні послуги');
+  expect(sent).not.toMatch(/waypoint|pixelsPerCm|data:audio|"edges"/);
+  expect(errors).toEqual([]);
+});
