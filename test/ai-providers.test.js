@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const ai = require('../src/ai-providers.js');
 const exchange = require('../src/ai-exchange.js');
+const texts = require('../src/ai-texts.js');
 
 const key = 'sk-SECRET-123456';
 const options = { model: 'some-model.1', key, prompt: 'Запит', image: 'data:image/png;base64,AAAA' };
@@ -122,4 +123,25 @@ test('cancellation, timeout and a lost network differ, and nothing is retried', 
     error => /зв’язку/.test(error.message) && !error.message.includes(key));
   assert.equal(calls, 3);
   await assert.rejects(ai.send('gemini', options, { fetch: async () => new Response('<html>') }), /порожню/);
+});
+
+// Claude returns 400 for these keywords. A schema edit must not add one.
+test('both task schemas stay inside the structured output limits of Claude', () => {
+  const zones = JSON.parse(ai.request('claude', options).init.body).output_config.format.schema;
+  const banned = ['minLength', 'maxLength', 'maxItems', 'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum',
+    'multipleOf', 'oneOf', 'not', 'uniqueItems'];
+  let unions = 0;
+  function walk(node) {
+    for (const key of banned) assert.ok(!(key in node), key);
+    assert.ok(!(node.minItems > 1));
+    if (Array.isArray(node.type) || node.anyOf) unions++;
+    if (node.properties) {
+      assert.equal(node.additionalProperties, false);
+      assert.deepEqual(node.required, Object.keys(node.properties));
+      Object.values(node.properties).forEach(walk);
+    }
+    if (node.items) walk(node.items);
+  }
+  for (const schema of [zones, texts.schema]) walk(schema);
+  assert.ok(unions <= 16);
 });

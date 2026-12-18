@@ -52,11 +52,11 @@
     claude: {
       name: 'Claude', host: 'api.anthropic.com', model: 'claude-opus-5-5',
       models: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'],
-      note: 'Умови Anthropic для API призначені для організацій, не для особистого використання. За ними Anthropic не навчає моделі на даних із запитів.',
+      note: 'Комерційні умови Anthropic не призначені для споживчого використання. За ними Anthropic не навчає моделі на даних із запитів.',
       // Claude takes images up to 10 MB in base64.
       maxBody: 10 * 1024 * 1024,
       path: () => '/v1/messages',
-      // Anthropic asks browser clients to confirm that the key is the person's own.
+      // Without the last header the API refuses requests from a browser page.
       auth: key => ({ 'x-api-key': key, 'anthropic-version': '2026-10-21', 'anthropic-dangerous-direct-browser-access': 'true' }),
       // No `fallbacks`: a refusal is explained, and the person decides whether to pay for another model.
       body: ({ model, prompt, image, task }) => ({
